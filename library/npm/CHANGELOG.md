@@ -1,9 +1,24 @@
 # Changelog
 
-## Unreleased
+## 2.0.0 — 2026-12-25
 
-- New: arrow popovers, like the iPhone's — `arrow: true` on createPopover / createMenu, or `<GlassMenu arrow>`. The panel opens next to its button (below it, or above when only that fits) with an arrow pointing at the button, and grows out of the arrow's tip. The arrow is part of the glass outline (rim, light and refraction follow it); CSS glass is masked to the same shape.
-- New: `<GlassMenu triggerGroup={false}>` uses a plain button as the trigger (keeps a solid action button's own look), with triggerStyle / triggerDisabled.
+- Glassparency 2.0: Apple's iOS 27 Liquid Glass in the browser, drawn by a new WebGL 2 engine (based on bilalgursen/liquid-glass, MIT). Each glass is drawn inside its own element and refracts a shared picture of the page.
+- Change the import and your 1.5.3 code keeps working: every 1.5.3 name is still exported. Calls that use only 2.0 props get the new Apple-matched control; calls with 1.5.3-only props (groups, glassProps…) get 1.5.3's control on the 2.0 engine. The …15 names (GlassSwitch15, GlassMenu15…) are always 1.5.3's. See "1.5.3 → 2.0" in API.md.
+- New: controls measured from their SwiftUI twins, with the tuned Apple look: GlassButton (glass / glassProminent, control sizes, cancel / destructive roles), GlassSwitch, GlassSlider, GlassStepper, GlassSegmented, GlassTextField, GlassSearchField, GlassTabBar (lifted lens selection, badges), GlassPageControl, GlassProgressBar, GlassSpinner, GlassGauge, GlassToolbarGroup, GlassCard and GlassMorph.
+- New: date and time pickers — GlassWheelPicker (DATE_WHEEL_COLUMNS / TIME_WHEEL_COLUMNS), GlassDateCompact and GlassCalendar.
+- New: GlassMenu (submenus, GlassDivider, GlassSection), GlassPicker, GlassPopover, GlassSheet with detents, GlassAlert, GlassConfirmationDialog and GlassContextMenu, all with SwiftUI's isPresented / onPresentedChange / onDismiss binding. The panels are exported alone too (GlassMenuPanel, GlassPopoverPanel, GlassSheetPanel, GlassAlertPanel), plus GlassSafeArea.
+- New: GlassEffect (also exported as Glass) is SwiftUI's .glassEffect: regular / clear variants, tint, capsule / circle / rect shapes or a custom SVG path, SVG icon or text outline. GlassText makes the letters themselves the glass while the text stays selectable and readable by screen readers.
+- New: a SwiftUI-style config — configureGlass({ colorScheme, tint, controlSize, glass, controls }) — layered under <GlassProvider config> and each control's own props. Colours take CSS values or Apple names ('blue', 'green'…).
+- New: useGlassHost(ref, lens) and the exported control lenses (buttonLens, sheetLens, textFieldLens…, mergeLens) for building your own glass on the 2.0 engine. tune and squish props on most controls.
+- New: arrow popovers, like the iPhone's — arrow: true on createPopover / createMenu, or <GlassMenu arrow>. The arrow is part of the glass outline, and the panel grows out of its tip.
+- New: <GlassMenu triggerGroup={false}> uses a plain button as the trigger, with triggerStyle / triggerDisabled.
+- Changed: no more three.js, @react-three/fiber, drei or maath. They are gone from the dependencies and peer dependencies, so the package is much lighter.
+- Changed: GlassSlider's default max is 1 (SwiftUI's 0...1); 1.5.3's was 100. Pass max={100} to keep a 0–100 range.
+- Changed: GlassMenu's onSelect receives (row, index); 1.5.3's received (index, element). Calls that use 1.5.3's trigger options or arrow keep 1.5.3's arguments.
+- Changed: GlassStepper shows no value, like Apple's. Pass showValue or format for 1.5.3's stepper with its label.
+- Renamed (old names still work): prominent → buttonStyle="glassProminent", size → controlSize, variant → textFieldStyle, open / onClose → isPresented / onDismiss, detents → presentationDetents, onOpenChange → onPresentedChange.
+- Removed: glass layers (base / float / modal / top) — every glass draws inside its own element. GLASS_LAYERS and <GlassLayerHost> remain but do nothing. Quality and power scaling are no longer needed: the engine draws only when something changes, skips off-screen glass and pauses in hidden tabs.
+- Fixed: page pictures no longer retake endlessly (a laggy hero, a jumping lens).
 
 ## 1.5.3 — 2026-11-24
 
