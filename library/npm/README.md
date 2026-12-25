@@ -39,33 +39,29 @@ Under the hood:
 
 ## What it looks like
 
-![Glass controls over flat colour artwork: a media player, settings rows, liquid drops and a thick glass bar over large type](https://cdn.jsdelivr.net/npm/glassparency@{{VERSION}}/media/grid-light.webp)
+![Glassparency 2.0 controls over photos: a tab bar, buttons, a switch, a slider, a segmented control and a menu](https://cdn.jsdelivr.net/npm/glassparency@{{VERSION}}/media/grid-light.webp)
 
-| ![A glass media player floating over poster artwork](https://cdn.jsdelivr.net/npm/glassparency@{{VERSION}}/media/player.webp) | ![Two glass drops melting into one over black and white stripes](https://cdn.jsdelivr.net/npm/glassparency@{{VERSION}}/media/morph.webp) |
-|---|---|
-| Floating controls bend the artwork behind them | Liquid morph: shapes melt together and split apart |
-
-![The same page in dark mode](https://cdn.jsdelivr.net/npm/glassparency@{{VERSION}}/media/grid-dark.webp)
+![The same controls in dark mode](https://cdn.jsdelivr.net/npm/glassparency@{{VERSION}}/media/grid-dark.webp)
 
 ### The controls in motion
 
 <!-- Animated WebPs live in the GitHub repo (library/npm/showcase, from client/src/glass/npm/showcase), not in the npm package, so installs stay small. -->
 
-| <img src="https://cdn.jsdelivr.net/gh/RicoSuaveDev/glassparency@main/library/npm/showcase/switch.webp" alt="GlassSwitch: the knob turns into clear glass while it is dragged across" width="360"> | <img src="https://cdn.jsdelivr.net/gh/RicoSuaveDev/glassparency@main/library/npm/showcase/slider.webp" alt="GlassSlider: a glass knob dragged along the track" width="360"> |
+| <img src="https://cdn.jsdelivr.net/gh/RicoSuaveDev/glassparency@main/library/npm/showcase/switch.webp" alt="GlassSwitch: dragged on and off; the knob turns into clear glass and the green fades in with it" width="360"> | <img src="https://cdn.jsdelivr.net/gh/RicoSuaveDev/glassparency@main/library/npm/showcase/slider.webp" alt="GlassSlider: the knob turns into a glass lens while it is dragged along the track" width="360"> |
 |---|---|
-| [`GlassSwitch`](#switches-and-sliders): drag the knob and it turns to glass | [`GlassSlider`](#switches-and-sliders): a glass knob that bends the track |
-| <img src="https://cdn.jsdelivr.net/gh/RicoSuaveDev/glassparency@main/library/npm/showcase/checkbox-radio.webp" alt="GlassCheckbox and GlassRadio: a box is ticked and squishes, a radio is picked" width="360"> | <img src="https://cdn.jsdelivr.net/gh/RicoSuaveDev/glassparency@main/library/npm/showcase/text-field.webp" alt="GlassTextField: focused, typed into and cleared with the glass clear button" width="360"> |
-| [`GlassCheckbox` · `GlassRadio`](#checkboxes-radios-text-fields-tab-bars-sidebars-and-progress-bars): squish when pressed | [`GlassTextField`](#checkboxes-radios-text-fields-tab-bars-sidebars-and-progress-bars): focus glow and a glass clear button |
-| <img src="https://cdn.jsdelivr.net/gh/RicoSuaveDev/glassparency@main/library/npm/showcase/tab-bar.webp" alt="GlassTabBar: a magnifying glass lens slides across the tabs" width="360"> | <img src="https://cdn.jsdelivr.net/gh/RicoSuaveDev/glassparency@main/library/npm/showcase/sidebar.webp" alt="GlassSidebar: the glass lens slides down the list" width="360"> |
-| [`GlassTabBar`](#checkboxes-radios-text-fields-tab-bars-sidebars-and-progress-bars): press and slide, the lens magnifies | [`GlassSidebar`](#checkboxes-radios-text-fields-tab-bars-sidebars-and-progress-bars): the same lens, vertical |
-| <img src="https://cdn.jsdelivr.net/gh/RicoSuaveDev/glassparency@main/library/npm/showcase/progress.webp" alt="GlassProgress: fills with a glass bead on the end, then a busy liquid drop" width="360"> | <img src="https://cdn.jsdelivr.net/gh/RicoSuaveDev/glassparency@main/library/npm/showcase/button.webp" alt="Glass buttons swell, lean toward the pointer and wobble back" width="360"> |
-| [`GlassProgress`](#checkboxes-radios-text-fields-tab-bars-sidebars-and-progress-bars): a glass bead, and a liquid drop when busy | [Squish & stretch](#squish--stretch): buttons swell, lean and wobble back |
-| <img src="https://cdn.jsdelivr.net/gh/RicoSuaveDev/glassparency@main/library/npm/showcase/glass-ui.webp" alt="A glass-ui card pressed and released" width="360"> | <img src="https://cdn.jsdelivr.net/gh/RicoSuaveDev/glassparency@main/library/npm/showcase/shape-spring.webp" alt="A shape spring: circle to capsule to rounded square and back" width="360"> |
-| [`<glass-ui>`](#3-any-framework-the-glass-ui-element): glass as an HTML element | [Shape springs](#shape-springs): glass springs between shapes |
+| [`GlassSwitch`](https://ricosuavedev.github.io/glassparency/#/playground/switch): the knob turns to glass while you drag it | [`GlassSlider`](https://ricosuavedev.github.io/glassparency/#/playground/slider): a glass knob over the fill |
+| <img src="https://cdn.jsdelivr.net/gh/RicoSuaveDev/glassparency@main/library/npm/showcase/segmented.webp" alt="GlassSegmented: the lens is dragged across the segments and the selected style wipes along with it" width="360"> | <img src="https://cdn.jsdelivr.net/gh/RicoSuaveDev/glassparency@main/library/npm/showcase/tab-bar.webp" alt="GlassTabBar: the selection lifts into a clear lens and is dragged across the tabs" width="360"> |
+| [`GlassSegmented`](https://ricosuavedev.github.io/glassparency/#/playground/segmented): one lens slides between the options | [`GlassTabBar`](https://ricosuavedev.github.io/glassparency/#/playground/tab-bar): press and drag, the selection becomes a lens |
+| <img src="https://cdn.jsdelivr.net/gh/RicoSuaveDev/glassparency@main/library/npm/showcase/button.webp" alt="GlassButton: regular, prominent and icon buttons pressed" width="360"> | <img src="https://cdn.jsdelivr.net/gh/RicoSuaveDev/glassparency@main/library/npm/showcase/search-field.webp" alt="GlassSearchField: focused and typed into" width="360"> |
+| [`GlassButton`](https://ricosuavedev.github.io/glassparency/#/playground/button): `.glass` and `.glassProminent`, with icons | [`GlassSearchField`](https://ricosuavedev.github.io/glassparency/#/playground/search-field): Apple’s searchable field |
+| <img src="https://cdn.jsdelivr.net/gh/RicoSuaveDev/glassparency@main/library/npm/showcase/stepper.webp" alt="GlassStepper: plus and minus tapped; the icons pick a readable colour over the photo" width="360"> | <img src="https://cdn.jsdelivr.net/gh/RicoSuaveDev/glassparency@main/library/npm/showcase/menu.webp" alt="GlassMenu: the button grows into the menu and a row is picked" width="360"> |
+| [`GlassStepper`](https://ricosuavedev.github.io/glassparency/#/playground/stepper): minus and plus in one piece of glass | [`GlassMenu`](https://ricosuavedev.github.io/glassparency/#/playground/menu): the button grows into the menu |
+| <img src="https://cdn.jsdelivr.net/gh/RicoSuaveDev/glassparency@main/library/npm/showcase/picker.webp" alt="GlassPicker: a menu-style picker opened and a new option chosen" width="360"> | <img src="https://cdn.jsdelivr.net/gh/RicoSuaveDev/glassparency@main/library/npm/showcase/alert.webp" alt="GlassAlert: an alert over the dimmed page, then dismissed" width="360"> |
+| [`GlassPicker`](https://ricosuavedev.github.io/glassparency/#/playground/picker): the choice on a button, options in glass | [`GlassAlert`](https://ricosuavedev.github.io/glassparency/#/playground/alert): a glass alert with its actions |
 
-<img src="https://cdn.jsdelivr.net/gh/RicoSuaveDev/glassparency@main/library/npm/showcase/morph.webp" alt="glassMorph: a glass button swells into a menu, then shrinks back into the button" width="728">
+<img src="https://cdn.jsdelivr.net/gh/RicoSuaveDev/glassparency@main/library/npm/showcase/morph.webp" alt="GlassMorph: the toolbar button melts into a row of glass actions and back" width="728">
 
-[`glassMorph`](#morph-any-element-into-another-glassmorph): the button itself swells into the menu and melts back into it
+[`GlassMorph`](https://ricosuavedev.github.io/glassparency/#/playground/morph): the button melts into a row of glass actions and back into one
 
 ---
 
