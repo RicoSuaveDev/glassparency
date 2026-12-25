@@ -11,7 +11,7 @@
  * className on menus / popovers, placement, align…) are never passed here.
  * =============================================================================
  */
-import { useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import {
   GlassAlert,
   GlassButton,
@@ -41,6 +41,30 @@ import {
 } from 'glassparency';
 import { iconUrl } from '../lab/icons';
 import { js, jsx } from './codegen';
+
+/**
+ * Shows a fixed-size control (Apple's 362 px tab bar) shrunk to fit a column
+ * narrower than it, e.g. a phone's: a CSS scale, which the glass and the
+ * bar's drag both allow for. At full width nothing is scaled.
+ */
+function FitWidth({ width, height, children }) {
+  const box = useRef(null);
+  const [k, setK] = useState(1);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return undefined;
+    const fit = () => setK(Math.min(1, el.clientWidth / width) || 1);
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [width]);
+  return (
+    <div ref={box} style={{ width: '100%', maxWidth: width, height: height * k, margin: '0 auto' }}>
+      <div style={{ width, transform: k < 1 ? `scale(${k})` : undefined, transformOrigin: '0 0' }}>{children}</div>
+    </div>
+  );
+}
 
 // --- Code helpers -----------------------------------------------------------------------
 /** A handler placeholder in generated code. */
@@ -315,7 +339,11 @@ export const CONTROLS_20 = [
       const tabs = TABS.map((x, i) => (i === 1 && v.badge ? { ...x, badge: 3 } : x));
       // (the bar places itself like Apple's screen — absolute, 20 px from the left, 21 from the
       // bottom: in normal flow instead, so the stage centres it)
-      return <GlassTabBar tabs={tabs} value={tab} onChange={setTab} tint={t(v)} style={{ position: 'relative', left: 'auto', bottom: 'auto' }} />;
+      return (
+        <FitWidth width={362} height={63}>
+          <GlassTabBar tabs={tabs} value={tab} onChange={setTab} tint={t(v)} style={{ position: 'relative', left: 'auto', bottom: 'auto' }} />
+        </FitWidth>
+      );
     },
     code: {
       react: (v) =>

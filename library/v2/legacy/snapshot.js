@@ -688,6 +688,18 @@ function pictureCoversGlass() {
   }
   return true;
 }
+// A phone's browser bar sliding in / out while you scroll resizes the window's
+// HEIGHT only, on nearly every scroll (iOS Safari, Chrome on Android). The
+// page's layout doesn't change with it, so that isn't a reason for a new
+// picture (each one is a whole-page capture on a phone, and it landed right as
+// the next scroll began: 2026-12-25, the showcase lagged on an iPhone). A
+// width change (rotating, a resized window) still retakes it, and glass the
+// picture no longer covers still asks for one (needPicture).
+let resizeWidth = typeof window !== 'undefined' ? window.innerWidth : 0;
 function onResize() {
+  const w = window.innerWidth;
+  const heightOnly = w === resizeWidth;
+  resizeWidth = w;
+  if (heightOnly && snapshot.canvas && pictureCoversGlass()) return;
   scheduleSnapshot(250);
 }

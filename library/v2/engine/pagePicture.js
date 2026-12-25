@@ -427,6 +427,16 @@ function placeImage(iw, ih, w, h, size, pos) {
   return { x: at(px, w - dw), y: at(py, h - dh), w: dw, h: dh };
 }
 
+/**
+ * Does this browser lay out background-attachment: fixed against the window?
+ * iOS / iPadOS do not (every browser there is WebKit): the picture is laid out
+ * against the element and scrolls with it, while getComputedStyle still says
+ * "fixed". Drawn against the window there, each glass showed another part of
+ * the photo than the page around it (2026-12-25, the showcase on an iPhone).
+ * -webkit-touch-callout is supported only by iOS WebKit.
+ */
+const FIXED_BACKGROUNDS = !(typeof CSS !== 'undefined' && CSS.supports?.('-webkit-touch-callout', 'none'));
+
 /** The [data-glass-backdrop] elements in the root (re-read when the root's DOM changes). */
 let backdropEls = null;
 function backdropsOf() {
@@ -550,7 +560,7 @@ function drawBackdrop(ctx, box, grade) {
       // element instead, the photo slid away under the glass on scroll and
       // the glass showed grey (found 2026-12-14 scrolling the 2.0 lab).
       // 1.5.3 painted its background fixed to the window too (pageBackground.js).
-      const fixed = /^fixed/.test(cs.backgroundAttachment);
+      const fixed = FIXED_BACKGROUNDS && /^fixed/.test(cs.backgroundAttachment);
       if (e) {
         if (fixed) {
           const p = placeImage(e.img.naturalWidth, e.img.naturalHeight, window.innerWidth, window.innerHeight, cs.backgroundSize, cs.backgroundPosition);

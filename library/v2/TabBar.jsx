@@ -678,7 +678,15 @@ export const GlassTabBar = forwardRef(function GlassTabBar(
   };
 
   // --- Pointer (1.5.3: press lifts, move follows, release picks nearest) ---
-  const along = (e) => e.clientX - bar.current.getBoundingClientRect().left;
+  // In the bar's own px: a bar shrunk by a CSS scale on an ancestor (fitted
+  // into a narrow phone column) has its tabs closer together on screen. The
+  // scale is read from the bar's root (our squish scales the bar alone, and
+  // the drag is tuned with the squish in screen px, so that stays as it was).
+  const along = (e) => {
+    const root = bar.current.parentElement;
+    const k = root && root.offsetWidth ? root.getBoundingClientRect().width / root.offsetWidth : 1;
+    return (e.clientX - bar.current.getBoundingClientRect().left) / (k > 0 ? k : 1);
+  };
   /** Finger -> knob target, rubber-banded past the first / last tab (1.5.3). */
   const followTarget = (pos) => {
     const lo = tabs[0].cx;
