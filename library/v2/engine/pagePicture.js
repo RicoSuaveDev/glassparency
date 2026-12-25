@@ -468,10 +468,35 @@ function placeImage(iw, ih, w, h, size, pos) {
 
 /** The [data-glass-backdrop] elements in the root (re-read when the root's DOM changes). */
 let backdropEls = null;
+let clipCache = new WeakMap(); // backdrop element → its clipping ancestor (or null)
 function backdropsOf() {
   const root = getPictureRoot();
-  if (!backdropEls) backdropEls = root ? [...root.querySelectorAll('[data-glass-backdrop]')] : [];
+  if (!backdropEls) {
+    backdropEls = root ? [...root.querySelectorAll('[data-glass-backdrop]')] : [];
+    clipCache = new WeakMap();
+  }
   return backdropEls;
+}
+
+/**
+ * The ancestor whose clip-path clips a backdrop, or null. A backdrop pinned to
+ * the window (position: fixed, covering it) and shown only through a clipped
+ * ancestor (a photo window on the page) is drawn only inside that ancestor:
+ * drawn by its own box alone, every glass anywhere on the page showed the
+ * photo (e.g. a nav bar over plain page). Only clip-path counts: overflow
+ * does not clip a fixed element.
+ */
+function clipOf(el) {
+  if (clipCache.has(el)) return clipCache.get(el);
+  let clip = null;
+  for (let p = el.parentElement; p && p !== document.body && p !== document.documentElement; p = p.parentElement) {
+    if (getComputedStyle(p).clipPath !== 'none') {
+      clip = p;
+      break;
+    }
+  }
+  clipCache.set(el, clip);
+  return clip;
 }
 
 /** A video / canvas backdrop on the page → repaint every frame (no cap) while there is one. */
@@ -553,10 +578,26 @@ function drawBackdrop(ctx, box, grade) {
     if (r.width < 1 || r.height < 1) continue;
     const x = r.left - box.left;
     const y = r.top - box.top;
+    // shown through a clipping ancestor: only inside it (see clipOf)
+    const clipEl = clipOf(el);
+    let clipKey = '';
+    let cr = null;
+    let crad = 0;
+    if (clipEl) {
+      cr = clipEl.getBoundingClientRect();
+      if (cr.right <= r.left || cr.left >= r.right || cr.bottom <= r.top || cr.top >= r.bottom) continue;
+      crad = Math.min(cr.width / 2, cr.height / 2, parseFloat(getComputedStyle(clipEl).borderTopLeftRadius) || 0);
+      clipKey = `:c${Math.round((cr.left - box.left) * 4)}:${Math.round((cr.top - box.top) * 4)}:${Math.round(cr.width)}:${Math.round(cr.height)}`;
+    }
     ctx.save();
     ctx.beginPath();
     ctx.rect(x, y, r.width, r.height);
     ctx.clip();
+    if (cr) {
+      ctx.beginPath();
+      ctx.roundRect(cr.left - box.left, cr.top - box.top, cr.width, cr.height, crad);
+      ctx.clip();
+    }
     if (el instanceof HTMLVideoElement || el instanceof HTMLCanvasElement || el instanceof HTMLImageElement) {
       const iw = el.videoWidth || el.naturalWidth || el.width;
       const ih = el.videoHeight || el.naturalHeight || el.height;
@@ -573,7 +614,7 @@ function drawBackdrop(ctx, box, grade) {
       // never changed while scrolling, the engine never re-uploaded, and every
       // glass froze over the backdrop until something else changed (found
       // 2026-12-14 by measuring 60 scroll frames: 0 changed)
-      key += `|e:${Math.round(x * 4)}:${Math.round(y * 4)}:${Math.round(r.width)}:${Math.round(r.height)}:${el instanceof HTMLImageElement ? el.currentSrc : liveFrame}`;
+      key += `|e:${Math.round(x * 4)}:${Math.round(y * 4)}:${Math.round(r.width)}:${Math.round(r.height)}:${el instanceof HTMLImageElement ? el.currentSrc : liveFrame}${clipKey}`;
     } else {
       const cs = getComputedStyle(el);
       const bg = cs.backgroundColor;
@@ -601,7 +642,7 @@ function drawBackdrop(ctx, box, grade) {
       }
       // (relative to the glass: see the |e key above; a fixed picture also
       // by where the glass is in the window, which changes on every scroll)
-      key += `|b:${Math.round(x * 4)}:${Math.round(y * 4)}:${Math.round(r.width)}:${Math.round(r.height)}:${bg}:${url || ''}${fixed ? `:f${Math.round(box.left * 4)}:${Math.round(box.top * 4)}:${window.innerWidth}:${window.innerHeight}` : ''}`;
+      key += `|b:${Math.round(x * 4)}:${Math.round(y * 4)}:${Math.round(r.width)}:${Math.round(r.height)}:${bg}:${url || ''}${fixed ? `:f${Math.round(box.left * 4)}:${Math.round(box.top * 4)}:${window.innerWidth}:${window.innerHeight}` : ''}${clipKey}`;
     }
     ctx.restore();
   }

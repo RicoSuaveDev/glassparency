@@ -100,28 +100,24 @@
 }
 .docDim { position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; }
 .docBackdropImg {
-  /* (2.0: exactly the window's size, its photo laid out against the browser window —
-     background-attachment: fixed — so it still stays put while the page scrolls. The glass
-     draws it as a backdrop ([data-glass-backdrop]) only inside this window; a full-window
-     fixed element put the photo under ALL glass, e.g. the nav over the paper) */
-  position: absolute;
-  inset: 0;
-  background-attachment: fixed;
+  /* The photo is pinned to the browser window and this window (.docBackdrop, clip-path) shows
+     the part of it behind the window, so the controls scroll over it and their refraction
+     changes. A position: fixed layer clipped by its ancestor's clip-path, not
+     background-attachment: fixed: iOS lays a fixed background out against the whole page
+     while still reporting "fixed", so the glass drew another part of the photo than the page
+     showed (2026-12-25, iPhone). The glass draws this layer ([data-glass-backdrop]) only
+     inside its clipping window. 100lvh: the photo keeps its size while a phone's browser
+     bar slides in and out. */
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100vh;
+  height: 100lvh;
   background-color: #1c1c1e;
   background-position: center;
   background-size: cover;
   background-repeat: no-repeat;
-}
-/* Phones and tablets: the photo scrolls with its window. iOS does not lay out
-   background-attachment: fixed against the browser window (it sizes it against
-   the whole page) while still reporting "fixed", so the glass, which draws a
-   fixed photo against the window, showed another part of it than the page
-   (2026-12-25, iPhone). Laid out against its own window, both agree. */
-@media (hover: none) and (pointer: coarse) {
-  .docBackdropImg { background-attachment: scroll; }
-}
-@supports (-webkit-touch-callout: none) {
-  .docBackdropImg { background-attachment: scroll; }
 }
 .docStageBar {
   position: absolute;
