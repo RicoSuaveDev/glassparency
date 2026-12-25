@@ -1,0 +1,1397 @@
+/* =============================================================================
+ * glass/glass.css — Hand the look over from CSS glass to WebGL glass
+ * =============================================================================
+ * (Plus the one rule that isn't a hand-over: <glass-ui> is a block element
+ * by default — :where() keeps it at zero specificity, so any CSS wins.)
+ * Everything here only applies while <html data-glass="on"> (set by
+ * GlassProvider once the WebGL glass has drawn its first frame). Without it
+ * — WebGL unavailable, "Reduce transparency" on, glass switched off in
+ * glass.config.json — the app's normal CSS glass is untouched.
+ *
+ * useGlass() marks each glass element with data-glass-active (and optional
+ * data-glass-* flags from its config). !important is needed to win over the
+ * components' own CSS Module rules (including their :hover backgrounds).
+ *
+ * PER-ELEMENT HAND-OVER: the element's own look (background, blur, border,
+ * shadow) is only removed once its WebGL slab is actually on screen —
+ * data-glass-drawn, set by GlassCanvas in the frame it's drawn — or, for live
+ * glass (data-glass-live, Chromium), straight away (it's CSS itself).
+ * Until then the element keeps its normal CSS glass, so a new dialog/menu is
+ * never shown without its panel while its canvas starts up.
+ * Layout rules (padding, radius, text) still apply from the start, so
+ * nothing moves when the glass takes over.
+ * ========================================================================== */
+
+/* The glass is the element's background now. */
+html[data-glass='on'] [data-glass-active]:is([data-glass-drawn], [data-glass-live]) {
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Mobile layout: <html data-glass> stays off there (the page is CSS glass),
+   but layers in global.mobileLayers (default "top": tab bars) still draw
+   WebGL glass — hand those elements over the same way once drawn. */
+html:not([data-glass='on']) [data-glass-drawn] {
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Live glass (live.js, Chromium): the glass is the element's ::before layer,
+   inset by the config's padding, with its own corner radius, tint, border,
+   drop shadow and rim light — so all of them follow the glass shape. In
+   "live" mode it bends the real page behind it (SVG filter); "tint" mode
+   (glass inside live glass) is the same layer without the bend. */
+html[data-glass='on'] [data-glass-active][data-glass-live] {
+  isolation: isolate; /* keeps the -1 z-index layer inside the element */
+}
+html[data-glass='on'] [data-glass-active][data-glass-live][data-glass-pos] {
+  position: relative; /* the layer needs a positioned element */
+}
+html[data-glass='on'] [data-glass-active][data-glass-live]::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  box-sizing: border-box;
+  border-radius: var(--glass-live-radius, inherit);
+  background: var(--glass-live-bg);
+  border: var(--glass-live-border, 0 solid transparent);
+  box-shadow: var(--glass-live-shadow, none);
+  -webkit-backdrop-filter: var(--glass-live-filter, none);
+  backdrop-filter: var(--glass-live-filter, none);
+  pointer-events: none;
+}
+
+/* "corners": "squircle" (live.js sets data-glass-corners only where the
+   browser has corner-shape): the layer's border-radius is then the
+   squircle's extent, and corner-shape turns its quarter circles into the
+   same superellipse the WebGL slab uses (rim.js) — border and shadows too. */
+@supports (corner-shape: squircle) {
+  html[data-glass='on'] [data-glass-active][data-glass-live][data-glass-corners='squircle']::before {
+    corner-shape: squircle;
+  }
+}
+
+/* padding: the element (glass + content) moves in from where it was. */
+html[data-glass='on'] [data-glass-active][data-glass-padded] {
+  margin: var(--glass-margin) !important;
+}
+html[data-glass='on'] [data-glass-active][data-glass-padded][data-glass-sticky] {
+  top: var(--glass-sticky-top) !important;
+}
+
+/* Corners follow the glass shape (capsule buttons, rounded sidebar…). */
+html[data-glass='on'] [data-glass-active][data-glass-radius] {
+  border-radius: var(--glass-radius) !important;
+}
+
+/* Press glow: a light spot under the pointer, eased via --glass-glow
+   (inherits, so the ::before layer sees the animated value). */
+@property --glass-glow {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+html[data-glass='on'] [data-glass-active][data-glass-live='live'] {
+  transition: --glass-glow 0.35s ease-out;
+}
+
+/* The element's own CSS border / shadow step aside (the glass draws its
+   own, matching its shape) unless keepBorder / keepShadow is true. */
+html[data-glass='on'] [data-glass-active]:is([data-glass-drawn], [data-glass-live])[data-glass-border='off'] {
+  border-color: transparent !important;
+}
+html[data-glass='on'] [data-glass-active]:is([data-glass-drawn], [data-glass-live])[data-glass-shadow='off'] {
+  box-shadow: none !important;
+}
+
+/* textColor / font / fontWeight / iconColor / iconSize from the config */
+html[data-glass='on'] [data-glass-active][data-glass-text] {
+  color: var(--glass-text) !important;
+}
+html[data-glass='on'] [data-glass-active][data-glass-font] {
+  font-family: var(--glass-font) !important;
+}
+html[data-glass='on'] [data-glass-active][data-glass-weight] {
+  font-weight: var(--glass-weight) !important;
+}
+html[data-glass='on'] [data-glass-active][data-glass-icon-color] svg {
+  color: var(--glass-icon-color) !important;
+}
+html[data-glass='on'] [data-glass-active][data-glass-icon-size] svg {
+  width: var(--glass-icon-size) !important;
+  height: var(--glass-icon-size) !important;
+}
+
+/* ==========================================================================
+ * Glass switched OFF for an element ("enabled": false in glass.config.json
+ * or a live tuning panel) — [data-glass-plain], set by useGlass.js.
+ * The element keeps its normal layout (none of the rules above apply: they
+ * all need [data-glass-active]), but the look its group sets itself is plain
+ * CSS: tint → background, border, drop shadow, shape/radius, text / font /
+ * icon. Not tied to html[data-glass], so it works with the glass on, off or
+ * unavailable (phones). Variables are only set for keys the group sets.
+ * ========================================================================== */
+[data-glass-plain][data-glass-plain-bg] {
+  background: var(--glass-plain-bg) !important;
+}
+[data-glass-plain][data-glass-plain-border] {
+  border: var(--glass-plain-border) !important;
+}
+[data-glass-plain][data-glass-plain-shadow] {
+  box-shadow: var(--glass-plain-shadow) !important;
+}
+[data-glass-plain][data-glass-radius] {
+  border-radius: var(--glass-radius) !important;
+}
+[data-glass-plain][data-glass-text] {
+  color: var(--glass-text) !important;
+}
+[data-glass-plain][data-glass-font] {
+  font-family: var(--glass-font) !important;
+}
+[data-glass-plain][data-glass-weight] {
+  font-weight: var(--glass-weight) !important;
+}
+[data-glass-plain][data-glass-icon-color] svg {
+  color: var(--glass-icon-color) !important;
+}
+[data-glass-plain][data-glass-icon-size] svg {
+  width: var(--glass-icon-size) !important;
+  height: var(--glass-icon-size) !important;
+}
+
+/* ==========================================================================
+ * Switches and sliders (controls.js) — layout + the CSS look, always on.
+ * With WebGL / live glass running, each part's glass replaces its
+ * background (the rules above); without it (phones, no WebGL, reduced
+ * transparency) this IS the look. Colours come from the same config groups
+ * (controls.js writes them as --gp-track / --gp-fill / --gp-knob), and
+ * --gp-lift (0 solid … 1 glass) drives the knob's pressed look.
+ * :where() keeps these at zero specificity, so a site's own CSS (width,
+ * height, margins) always wins.
+ * ========================================================================== */
+:where([data-gp-switch]) {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  box-sizing: border-box;
+  width: 62px; /* iOS 26 proportions */
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: var(--gp-track, #cbd2e1);
+  color: inherit;
+  font: inherit;
+  vertical-align: middle;
+  cursor: pointer;
+  touch-action: pan-y; /* horizontal drags move the knob, vertical ones still scroll */
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+:where([data-gp-slider]) {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  min-width: 80px;
+  height: 28px;
+  cursor: pointer;
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+:where([data-gp-switch]:disabled, [data-gp-switch][aria-disabled='true'], [data-gp-slider][aria-disabled='true']) {
+  opacity: 0.45;
+  cursor: default;
+}
+:where([data-gp-track]) {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(50% - 2.5px);
+  height: 5px;
+  border-radius: 999px;
+  background: var(--gp-track, rgba(120, 120, 128, 0.28));
+}
+:where([data-gp-fill]) {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: var(--gp-fill, #0a84ff);
+}
+/* The knob: solid at rest; pressed it turns clear with a bright rim. */
+:where([data-gp-knob]) {
+  position: absolute;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: var(--gp-knob, #ffffff);
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, calc(0.6 * var(--gp-lift, 0))),
+    inset 0 1px 1px rgba(255, 255, 255, calc(0.7 * var(--gp-lift, 0))),
+    0 calc(1px + 2px * var(--gp-lift, 0)) calc(3px + 7px * var(--gp-lift, 0)) rgba(0, 0, 0, calc(0.22 + 0.08 * var(--gp-lift, 0)));
+  pointer-events: none;
+}
+
+/* ==========================================================================
+ * Checkboxes, radios, text fields, tab bars, sidebars, progress bars
+ * (widgets.js) — layout + the CSS look, always on (same idea as the switch
+ * and slider above). Colours come from the config groups as --gp-box /
+ * --gp-field / --gp-track / --gp-fill; --gp-accent colours lens-bar items.
+ * Squish & stretch (squish.js) moves elements with the CSS `translate` and
+ * `scale` properties, so none of these rules set those.
+ * ========================================================================== */
+
+/* Checkbox / radio: the root holds the glass box + the caller's label. */
+:where([data-gp-check], [data-gp-radio]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+:where([data-gp-check], [data-gp-radio]):is(:disabled, [aria-disabled='true']) {
+  opacity: 0.45;
+  cursor: default;
+}
+:where([data-gp-box]) {
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  width: var(--gp-box-size, 22px);
+  height: var(--gp-box-size, 22px);
+  border-radius: 7px;
+  background: var(--gp-box, rgba(120, 120, 128, 0.2));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
+  color: var(--gp-mark, #ffffff);
+}
+:where([data-gp-radio]) > :where([data-gp-box]) {
+  border-radius: 50%;
+}
+:where([data-gp-box]) > svg {
+  width: 82%;
+  height: 82%;
+  overflow: visible;
+  pointer-events: none;
+}
+:where([data-gp-dot]) {
+  position: absolute;
+  border-radius: 50%;
+  background: var(--gp-knob, #ffffff);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  pointer-events: none;
+}
+
+/* Text field: a capsule round the input; the input itself is see-through. */
+:where([data-gp-field]) {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 0 14px;
+  border-radius: 999px;
+  background: var(--gp-field, rgba(120, 120, 128, 0.16));
+  cursor: text;
+}
+:where([data-gp-field]) > :where(input, textarea) {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+/* Placeholder: the field's own text colour, slightly dimmed (the browser's
+   default grey was too faint against the glass). */
+:where([data-gp-field]) > :where(input, textarea)::placeholder {
+  color: currentColor;
+  opacity: 0.75;
+}
+:where([data-gp-field]) > svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  opacity: 0.9;
+}
+:where([data-gp-clear]) {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin: 0 -6px 0 0;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(120, 120, 128, 0.35);
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+:where([data-gp-clear]) > svg {
+  width: 13px;
+  height: 13px;
+}
+:where([data-gp-clear][hidden]) {
+  display: none;
+}
+
+/* =============================================================================
+ * CSS glass (cssGlass.js) — the library's own Liquid Glass look wherever an
+ * element's glass is NOT drawn by WebGL (data-glass-drawn) or live SVG glass
+ * (data-glass-live): Safari / Firefox without WebGL, the CSS-only mobile
+ * layout, the moment before WebGL starts. Layers in one <span data-gp-css>
+ * (the element's first child, z-index -1 inside the isolated element).
+ * Edge lighting after nordify/css-liquid-glass (MIT, (c) 2026 Nordify).
+ * ========================================================================== */
+:root [data-gp-css-on]:not([data-glass-drawn], [data-glass-live]) {
+  isolation: isolate;
+  background: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+/* The layers need a positioned element: only ones that were static (flagged
+   by cssGlass.js) are made relative — never a fixed / absolute knob or lens. */
+:where([data-gp-css-static]:not([data-glass-drawn], [data-glass-live])) {
+  position: relative;
+}
+/* The group's shape only where the site gives the element no corner radius
+   of its own (zero specificity: a site's mobile stylesheet keeps a rounded
+   rectangle where the glass would be a capsule). */
+:where([data-gp-css-on][data-glass-radius]:not([data-glass-drawn], [data-glass-live])) {
+  border-radius: var(--glass-radius);
+}
+:root [data-gp-css-on][data-glass-shadow='off']:not([data-glass-drawn], [data-glass-live]) {
+  box-shadow: none !important;
+}
+:root [data-gp-css-on][data-glass-border='off']:not([data-glass-drawn], [data-glass-live]) {
+  border-color: transparent !important;
+}
+/* "corners": "squircle" (cssGlass.js sizeChanged): the layers' radius is the
+   squircle's extent R (--gp-css-sq-r; the layers inherit it from the box).
+   With corner-shape the corners become the superellipse itself; without it
+   (Safari / Firefox today) everything but the shadow + caustic is clipped
+   to the exact outline (--gp-css-clip: path(…)), so the shadow isn't cut. */
+[data-gp-css][data-gp-css-corners='squircle'] {
+  border-radius: var(--gp-css-sq-r, 0px) !important;
+}
+@supports (corner-shape: squircle) {
+  [data-gp-css][data-gp-css-corners='squircle'],
+  [data-gp-css][data-gp-css-corners='squircle'] > *,
+  [data-gp-css][data-gp-css-corners='squircle'] > * > span {
+    corner-shape: squircle;
+  }
+}
+@supports not (corner-shape: squircle) {
+  [data-gp-css][data-gp-css-corners='squircle'] > :not([data-gp-css-layer='shadow'], [data-gp-css-layer='caustic']) {
+    clip-path: var(--gp-css-clip, none);
+  }
+}
+/* …and the edge rings follow the squircle: one SVG ring mask along its
+   outline (cssGlass.js squircleRing) instead of the nine-part quarter-circle
+   ring below — still cut by the layer's arc. */
+[data-gp-css][data-gp-css-corners='squircle'] > :is([data-gp-css-layer='glint'], [data-gp-css-layer='rim'], [data-gp-css-layer='spec']) {
+  mask-image: var(--gp-arc), var(--gp-css-ring-sq, linear-gradient(#000 0 0));
+  mask-size: auto, 100% 100%;
+  mask-position: 0 0, 0 0;
+  mask-repeat: no-repeat;
+  mask-composite: intersect;
+}
+[data-gp-css][data-gp-css-corners='squircle'] > [data-gp-css-layer='fold'] {
+  mask-image: var(--gp-css-fold-sq, linear-gradient(#000 0 0));
+  mask-size: 100% 100%;
+  mask-position: 0 0;
+  mask-repeat: no-repeat;
+  mask-composite: add;
+}
+/* Drawn by WebGL / live glass: the CSS layers step aside. */
+[data-glass-drawn] > [data-gp-css],
+[data-glass-live] > [data-gp-css] {
+  display: none !important;
+}
+/* Shadow: a soft box-shadow under the glass (only outside it — the layer
+   itself is transparent). Cheap: no filter. */
+[data-gp-css-layer='shadow'] {
+  box-shadow: 0 calc(10px * var(--gp-css-s, 1)) calc(22px * var(--gp-css-s, 1)) calc(-3px * var(--gp-css-s, 1))
+    rgb(10 30 60 / var(--gp-css-shadow-o, 0.3));
+}
+/* "full" budget: a blurred OUTLINE pushed down, behind the pane (which
+   frosts it), as in the reference. */
+[data-gp-css='full'] > [data-gp-css-layer='shadow'] {
+  box-shadow: none;
+  box-sizing: border-box;
+  border: calc(6px * var(--gp-css-s, 1)) solid var(--gp-css-shadow-color, rgb(10 30 60));
+  transform: translateY(calc(16px * var(--gp-css-s, 1))) scaleX(0.93);
+  filter: blur(calc(14px * var(--gp-css-s, 1)));
+  opacity: var(--gp-css-shadow-o, 0.3);
+}
+/* Caustic: light bundled under the glass — a blurred ring masked to two soft
+   spots. (Blur outside, mask inside: the blur isn't cut sharp.) */
+[data-gp-css-layer='caustic'] {
+  transform: translateY(calc(10px * var(--gp-css-s, 1))) scale(0.86);
+  filter: blur(calc(10px * var(--gp-css-s, 1)));
+}
+[data-gp-css-layer='caustic'] > span {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-sizing: border-box;
+  border: calc(9px * var(--gp-css-s, 1)) solid #fff;
+  opacity: var(--gp-css-caustic-o, 0.7);
+  mask-image:
+    radial-gradient(70% 120% at 78% 0%, rgb(0 0 0 / 0.58) 0%, rgb(0 0 0 / 0.42) 35%, rgb(0 0 0 / 0.18) 62%, transparent 85%),
+    radial-gradient(70% 120% at 22% 100%, rgb(0 0 0 / 0.58) 0%, rgb(0 0 0 / 0.42) 35%, rgb(0 0 0 / 0.18) 62%, transparent 85%),
+    linear-gradient(rgb(0 0 0 / 0.4) 0 0);
+  mask-composite: add, add;
+}
+/* Pane: the frost + the group's tint (backdrop-filter is set inline by
+   cssGlass.js — CSS minifiers like to drop one of the prefixed pair). */
+[data-gp-css-layer='pane'] {
+  background: var(--gp-css-tint, transparent);
+}
+/* Edge layers: a ring that softens inwards (four sides + four corners,
+   added), cut by a conic arc (intersect) that picks which part of the edge
+   the layer owns. Sides cover only the straight runs and corners only their
+   quarter, so they meet at the tangent instead of overlapping into a kink. */
+:is([data-gp-css-layer='fold'], [data-gp-css-layer='glint'], [data-gp-css-layer='rim'], [data-gp-css-layer='spec']) {
+  /* Ring: solid --w, fading out by --d (px from cssGlass.js bandVars:
+     from the bevel, capped — never the corner radius). */
+  --w: var(--gp-css-w, calc(var(--gp-css-edge-w, 1px) * var(--gp-css-s, 1)));
+  --d: var(--gp-css-d, calc(var(--gp-css-edge-d, 2.5px) * var(--gp-css-s, 1)));
+  --r: var(--gp-css-r, 12px);
+  mask-image:
+    var(--gp-arc),
+    linear-gradient(to bottom, #000 var(--w), transparent var(--d)),
+    linear-gradient(to top, #000 var(--w), transparent var(--d)),
+    linear-gradient(to right, #000 var(--w), transparent var(--d)),
+    linear-gradient(to left, #000 var(--w), transparent var(--d)),
+    radial-gradient(circle var(--r) at 100% 100%, transparent calc(var(--r) - var(--d)), #000 calc(var(--r) - var(--w))),
+    radial-gradient(circle var(--r) at 0 100%, transparent calc(var(--r) - var(--d)), #000 calc(var(--r) - var(--w))),
+    radial-gradient(circle var(--r) at 100% 0, transparent calc(var(--r) - var(--d)), #000 calc(var(--r) - var(--w))),
+    radial-gradient(circle var(--r) at 0 0, transparent calc(var(--r) - var(--d)), #000 calc(var(--r) - var(--w)));
+  mask-size:
+    auto,
+    calc(100% - 2 * var(--r)) 100%,
+    calc(100% - 2 * var(--r)) 100%,
+    100% calc(100% - 2 * var(--r)),
+    100% calc(100% - 2 * var(--r)),
+    var(--r) var(--r), var(--r) var(--r), var(--r) var(--r), var(--r) var(--r);
+  mask-position:
+    0 0,
+    var(--r) 0,
+    var(--r) 100%,
+    0 var(--r),
+    100% var(--r),
+    0 0, 100% 0, 0 100%, 100% 100%;
+  mask-repeat: no-repeat;
+  /* Nine values for nine layers — a shorter list repeats cyclically. */
+  mask-composite: intersect, add, add, add, add, add, add, add, add;
+}
+/* Fold: the whole folding band of the rim, a little brighter. */
+[data-gp-css-layer='fold'] {
+  --gp-arc: linear-gradient(#000 0 0);
+  --w: 0px;
+  --d: var(--gp-css-fold-d, calc(var(--gp-css-r, 12px) * var(--gp-css-fold-k, 0.43)));
+}
+/* Veil: a milky white wash over the pane (frosted style). */
+[data-gp-css-layer='veil'] {
+  background: linear-gradient(to bottom, rgb(255 255 255 / var(--gp-css-veil, 0)), rgb(255 255 255 / calc(var(--gp-css-veil, 0) * 0.45)));
+}
+[data-gp-css-layer='glint'],
+[data-gp-css-layer='spec'] {
+  --gp-arc: var(--gp-css-arc-glint, linear-gradient(#000 0 0));
+}
+[data-gp-css-layer='rim'] {
+  --gp-arc: var(--gp-css-arc-rim, linear-gradient(transparent 0 0));
+}
+/* Spec: additive white on the lit edge (shows over black, where the
+   brightness layers can't). No mix-blend-mode: it would make a backdrop root. */
+[data-gp-css-layer='spec'] {
+  background: rgb(255 255 255 / var(--gp-css-spec, 0.13));
+}
+
+/* Lens bar (tab bar / sidebar): the lens sits under the items. */
+:where([data-gp-lensbar]) {
+  position: relative;
+  box-sizing: border-box;
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+}
+/* Pressing and sliding along the bar moves the lens — it must never start
+   dragging the link / image under the pointer (widgets.js also cancels
+   dragstart; this covers Safari, which starts link drags on its own). */
+:where([data-gp-lensbar]) :where(a, img, svg, [data-gp-item]) {
+  -webkit-user-drag: none;
+  user-drag: none;
+}
+:where([data-gp-lensbar='vertical']) {
+  touch-action: pan-x;
+}
+/* Tab bar: iOS proportions (62px tall), and
+   above the "top" glass canvas it's drawn on (global.zIndex.top, 48). */
+:where([data-gp-lensbar='horizontal']) {
+  display: flex;
+  align-items: stretch;
+  min-height: 62px;
+  padding: 4px;
+  border-radius: 999px;
+  background: rgba(120, 120, 128, 0.2);
+  z-index: 50;
+}
+:where([data-gp-lensbar='vertical']) {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+:where([data-gp-lens]) {
+  position: absolute;
+  z-index: 0;
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: rgba(120, 120, 128, calc(0.22 - 0.14 * var(--gp-lift, 0)));
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, calc(0.6 * var(--gp-lift, 0)));
+  pointer-events: none;
+}
+:where([data-gp-lensbar='vertical']) > :where([data-gp-lens]) {
+  border-radius: 10px;
+}
+:where([data-gp-lensbar]) > :where([data-gp-item]) {
+  position: relative;
+  z-index: 1;
+  margin: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  cursor: pointer;
+  color: var(--gp-item-color, currentColor);
+  -webkit-tap-highlight-color: transparent;
+}
+/* Two copies of an item's content, laid exactly over it (same box and
+   layout) and clipped by widgets.js: "base" (normal colour) outside the lens,
+   "accent" inside it — the colour wipes across the icon as the lens slides,
+   and every pixel is drawn once. The item's own content stays for layout and
+   screen readers, but is invisible. */
+/* (!important: a site's own `button { color: … }` must not show the
+   original text through — the showcase's did, doubling every label.) */
+:where([data-gp-lensbar]) > :where([data-gp-item][data-gp-wiped]) {
+  color: transparent !important;
+}
+:where([data-gp-lensbar]) > :where([data-gp-item][data-gp-wiped]) > :not([data-gp-wipe]) {
+  visibility: hidden;
+}
+:where([data-gp-wipe='base']) {
+  color: var(--gp-item-color, var(--gp-item-base, currentColor));
+}
+:where([data-gp-wipe]) {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  display: inherit;
+  flex-direction: inherit;
+  flex-wrap: inherit;
+  align-items: inherit;
+  justify-content: inherit;
+  gap: inherit;
+  padding: inherit;
+  border-radius: inherit;
+  font: inherit;
+  text-align: inherit;
+  white-space: inherit;
+  pointer-events: none;
+}
+:where([data-gp-wipe='accent']) {
+  color: var(--gp-accent, #0a84ff);
+  /* The active tab / sidebar item (icon + label, inside the lens) stands out
+     from the glass behind it: a tight glow in its own colour, then a faint,
+     wider WHITE halo round it (a light "shadow" — a dark one muddied it).
+     drop-shadow (not text-shadow) so SVG icons get it too.
+     --gp-active-filter replaces it (none = off). */
+  filter: var(
+    --gp-active-filter,
+    drop-shadow(0 0 3px color-mix(in srgb, var(--gp-accent, #0a84ff) 75%, transparent))
+      drop-shadow(0 0 6px rgb(255 255 255 / 0.35))
+  );
+}
+/* Lifted lens: above the items, so live glass bends the icons too. */
+:where([data-gp-lens][data-gp-lifted]) {
+  z-index: 2;
+}
+:where([data-gp-lensbar='horizontal']) > :where([data-gp-item]) {
+  flex: 1;
+  /* iOS tab: icon over a small bold label, centred. */
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 0;
+  font-size: 11px;
+  font-weight: 600;
+  text-decoration: none;
+  border-radius: 999px;
+}
+/* WebGL glass drawn → its own shadows / rim replace the CSS ones. */
+:where([data-gp-lensbar], [data-gp-lens])[data-glass-drawn] {
+  box-shadow: none;
+}
+
+/* Progress bar: track (root) → fill → bead. */
+:where([data-gp-progress]) {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--gp-track, rgba(120, 120, 128, 0.24));
+}
+:where([data-gp-progress]) > :where([data-gp-fill]) {
+  position: absolute;
+  border-radius: 999px;
+  background: var(--gp-fill, #0a84ff);
+}
+:where([data-gp-bead]) {
+  position: absolute;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.35);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.7), 0 2px 8px rgba(0, 0, 0, 0.2);
+  pointer-events: none;
+}
+
+/* ==========================================================================
+ * Segmented control, stepper, range / vertical / block sliders (pickers.js)
+ * and popover, menu, select, tooltip, sheet, toasts (overlays.js) — layout +
+ * the CSS look (no WebGL), always on. :where() = zero specificity, so a
+ * site's own CSS wins; these come after the lens-bar rules on purpose (same
+ * specificity, later wins).
+ * ========================================================================== */
+
+/* Segmented control: a compact lens bar — one row, short, text segments. */
+:where([data-gp-segmented]) {
+  display: inline-flex;
+  min-height: 32px;
+  padding: 2px;
+  z-index: auto;
+  --gp-active-filter: none;
+}
+:where([data-gp-segmented]) > :where([data-gp-item]) {
+  flex: 1 1 0;
+  flex-direction: row;
+  gap: 6px;
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+/* The picked label: the site's --gp-segment-on, else the LENS's own auto
+   text colour (--gp-lens-text, mirrored by widgets.js), else the bar's. */
+:where([data-gp-segmented]) :where([data-gp-wipe='accent']) {
+  color: inherit;
+  color: var(--gp-segment-on, var(--gp-lens-text, var(--gp-item-base, currentColor)));
+}
+:where([data-gp-segmented]) > :where([data-gp-lens]) {
+  background: rgba(255, 255, 255, calc(0.95 - 0.85 * var(--gp-lift, 0)));
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14), inset 0 0 0 1px rgba(255, 255, 255, calc(0.6 * var(--gp-lift, 0)));
+}
+
+/* Stepper: [ − | + ] */
+:where([data-gp-stepper]) {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  box-sizing: border-box;
+  height: 34px;
+  border-radius: 999px;
+  background: var(--gp-stepper, rgba(120, 120, 128, 0.2));
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+  touch-action: manipulation;
+}
+:where([data-gp-stepper]) > :where([data-gp-step]) {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.12s;
+}
+:where([data-gp-stepper]) > :where([data-gp-step]) > svg {
+  width: 16px;
+  height: 16px;
+}
+:where([data-gp-stepper]) > :where([data-gp-step][data-gp-pressed]) {
+  background: rgba(120, 120, 128, 0.22);
+}
+:where([data-gp-stepper]) > :where([data-gp-step][data-gp-off]) {
+  opacity: 0.35;
+  cursor: default;
+}
+/* The value, between − and + */
+:where([data-gp-stepper-value]) {
+  position: relative;
+  z-index: 1;
+  align-self: center;
+  min-width: 2.4ch;
+  padding: 0 2px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  pointer-events: none;
+}
+:where([data-gp-stepper][aria-disabled='true']) {
+  opacity: 0.45;
+}
+
+/* Range / vertical slider: same parts as the slider (track → fill → knobs). */
+:where([data-gp-range]) {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  min-width: 80px;
+  height: 28px;
+  cursor: pointer;
+  touch-action: pan-y;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+:where([data-gp-range][aria-orientation='vertical']) {
+  display: inline-block;
+  min-width: 0;
+  width: 28px;
+  height: 160px;
+  touch-action: pan-x;
+}
+:where([data-gp-range][aria-orientation='vertical']) > :where([data-gp-track]) {
+  left: calc(50% - 2.5px);
+  right: auto;
+  top: 0;
+  bottom: 0;
+  width: 5px;
+  height: auto;
+}
+:where([data-gp-range][aria-disabled='true']) {
+  opacity: 0.45;
+  cursor: default;
+}
+:where([data-gp-range]) :where([data-gp-knob]):is(:focus, :focus-visible) {
+  outline: none;
+}
+
+/* Block slider (Control Center): the glass block, a clipped white fill, the icon. */
+:where([data-gp-block]) {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  justify-content: flex-start;
+  box-sizing: border-box;
+  width: 72px;
+  height: 160px;
+  padding: 16px 0;
+  border-radius: var(--gp-block-r, 28px);
+  background: var(--gp-block, rgba(120, 120, 128, 0.32));
+  /* Icon colour: black by default (it sits on the white fill). Change it
+     with --gp-block-icon, or the site's own color on the slider. */
+  color: var(--gp-block-icon, #000000);
+  cursor: pointer;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+  user-select: none;
+}
+:where([data-gp-block='horizontal']) {
+  flex-direction: row;
+  width: 220px;
+  height: 56px;
+  padding: 0 18px;
+}
+:where([data-gp-block]) > :not([data-gp-block-clip]) {
+  position: relative;
+  z-index: 1;
+  pointer-events: none;
+}
+:where([data-gp-block-clip]) {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+:where([data-gp-block-fill]) {
+  position: absolute;
+  background: var(--gp-block-fill, rgba(255, 255, 255, 0.94));
+}
+:where([data-gp-block]):is(:focus, :focus-visible) {
+  outline: none;
+}
+
+/* Popover / menu / select: the panel opens next to its button (fixed). */
+:where([data-gp-anchor-wrap]) {
+  position: relative;
+  display: inline-block;
+}
+:where([data-gp-popover]) {
+  position: fixed;
+  z-index: 60;
+  box-sizing: border-box;
+  min-width: 180px;
+  max-width: min(340px, calc(100vw - 16px));
+  padding: 14px 16px;
+  border-radius: 22px;
+  background: color-mix(in srgb, Canvas 86%, transparent);
+  color: inherit;
+}
+/* Arrow popover (createPopover opts.arrow): the arrow takes 12px on the side
+   facing the button (data-gp-side "bottom" = below the button → arrow on top).
+   The outline (rounded body + arrow) is a clip-path / custom glass shape, so
+   the box itself has no corners of its own. */
+:where([data-gp-popover][data-gp-arrow]) {
+  border-radius: 0;
+}
+:where([data-gp-popover][data-gp-arrow][data-gp-side='bottom']) {
+  padding-top: calc(14px + 12px);
+}
+:where([data-gp-popover][data-gp-arrow][data-gp-side='top']) {
+  padding-bottom: calc(14px + 12px);
+}
+:where([data-gp-popover])[hidden] {
+  display: none !important; /* (a site's display: flex on the panel must not show it) */
+}
+:where([data-gp-popover]):is(:focus, :focus-visible) {
+  outline: none;
+}
+:where([data-gp-menu]) {
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  padding: 6px;
+}
+:where([data-gp-menu]) > :where([role='menuitem'], [role='menuitemradio'], [role='menuitemcheckbox'], [role='option'], [data-gp-item]) {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+:where([data-gp-menu]) > :where([aria-disabled='true'], :disabled) {
+  opacity: 0.4;
+  cursor: default;
+}
+:where([data-gp-menu]) > :where(*):is(:focus, :focus-visible) {
+  outline: none;
+}
+/* An arrow MENU: the menu's own 6px padding + the arrow's 12px. */
+:where([data-gp-menu][data-gp-arrow][data-gp-side='bottom']) {
+  padding-top: calc(6px + 12px);
+}
+:where([data-gp-menu][data-gp-arrow][data-gp-side='top']) {
+  padding-bottom: calc(6px + 12px);
+}
+/* The sliding highlight under the hovered / arrowed item. */
+:where([data-gp-menu-hl]) {
+  position: absolute;
+  z-index: 0;
+  border-radius: 12px;
+  background: rgba(120, 120, 128, calc(0.2 * var(--gp-on, 0)));
+  pointer-events: none;
+}
+/* Select: a ✓ in front of the picked option (room kept on the others). */
+:where([data-gp-select]) :where([data-gp-check-mark]) {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  visibility: hidden;
+  color: var(--gp-accent, #0a84ff);
+}
+:where([data-gp-select]) > :where([data-gp-selected]) :where([data-gp-check-mark]) {
+  visibility: visible;
+}
+:where([data-gp-select-trigger]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+:where([data-gp-chevron]) {
+  width: 14px;
+  height: 14px;
+  opacity: 0.7;
+}
+
+/* Shared overlay for tooltips, sheets and toasts (above everything). */
+:where([data-gp-overlay]) {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  pointer-events: none;
+}
+/* The panel's content fades in once it has (nearly) grown to full size
+   (overlays.js writes --gp-pop-content, 0 … 1). */
+:where([data-gp-popover]) > * {
+  opacity: var(--gp-pop-content, 1);
+}
+/* A popover's button while its panel stands in for it (the panel covers it,
+   starting as the button): its label fades out, and nothing of its own look
+   shows — no fallback background, no CSS-glass layers. Fades back in when
+   the panel has landed on it again. */
+:where([aria-haspopup]) > * {
+  transition: opacity 0.14s ease;
+}
+[data-glass-morphed] {
+  background: transparent !important;
+  box-shadow: none !important;
+  border-color: transparent !important;
+}
+[data-glass-morphed] > *,
+[data-glass-morphed]::before,
+[data-glass-morphed]::after {
+  opacity: 0 !important;
+}
+:where([data-gp-overlay]) > :where([data-gp-popover]) {
+  z-index: 5; /* above the overlay's glass canvas (its host is z 0) */
+  pointer-events: auto;
+}
+:where([data-gp-tooltip-anchor]) {
+  display: inline-flex;
+}
+:where([data-gp-tooltip]) {
+  position: fixed;
+  z-index: 4;
+  box-sizing: border-box;
+  max-width: 260px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  background: color-mix(in srgb, Canvas 80%, transparent);
+  color: CanvasText;
+  font: 500 12px/1.3 system-ui, -apple-system, sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: var(--gp-on, 1);
+}
+:where([data-gp-tooltip])[hidden] {
+  display: none !important; /* (a site's display: flex on the panel must not show it) */
+}
+
+/* Bottom sheet. */
+:where([data-gp-sheet-scrim]) {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: auto;
+}
+:where([data-gp-sheet]) {
+  position: fixed;
+  z-index: 2;
+  box-sizing: border-box;
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 22px 22px 32px;
+  border-radius: 34px;
+  background: color-mix(in srgb, Canvas calc(55% + 35% * var(--gp-sheet-t, 0)), transparent);
+  color: CanvasText;
+  pointer-events: auto;
+  touch-action: none; /* (dragging moves the sheet; no page scroll under it) */
+}
+:where([data-gp-sheet])[hidden] {
+  display: none !important; /* (a site's display: flex on the panel must not show it) */
+}
+:where([data-gp-sheet]):is(:focus, :focus-visible) {
+  outline: none;
+}
+:where([data-gp-sheet-grabber]) {
+  position: absolute;
+  top: 7px;
+  left: calc(50% - 18px);
+  width: 36px;
+  height: 5px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.28;
+}
+
+/* Toasts: a stack at the top centre. */
+:where([data-gp-toasts]) {
+  position: fixed;
+  top: 12px;
+  left: 0;
+  right: 0;
+  z-index: 3;
+  height: 0;
+}
+:where([data-gp-toast]) {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  box-sizing: border-box;
+  width: min(380px, calc(100vw - 24px));
+  padding: 12px 16px;
+  border-radius: 24px;
+  background: color-mix(in srgb, Canvas 84%, transparent);
+  color: CanvasText;
+  font: 13px/1.35 system-ui, -apple-system, sans-serif;
+  translate: -50% -120px;
+  transform-origin: 50% 0;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  cursor: grab;
+}
+:where([data-gp-toast-icon]) {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: var(--gp-accent, #0a84ff);
+  color: #fff;
+}
+:where([data-gp-toast-icon]) > svg {
+  width: 18px;
+  height: 18px;
+}
+:where([data-gp-toast-text]) {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+:where([data-gp-toast-text]) > strong {
+  font-weight: 600;
+}
+:where([data-gp-toast-text]) > span {
+  opacity: 0.75;
+}
+
+/* <glass-ui> (element.js): a block, unless the site's CSS says otherwise. */
+:where(glass-ui) {
+  display: block;
+}
+:where(glass-ui[hidden]) {
+  display: none;
+}
+
+/* Canvas mode (global.backdrop "canvas", pageCanvas.js): the page is rendered
+   inside a window-sized canvas and scrolls in its own box — the window
+   itself must not scroll (nor show a second scroll bar). */
+html[data-glass-canvas],
+html[data-glass-canvas] body {
+  overflow: hidden !important;
+  height: 100%;
+}
+
+/* --- Native control feel: no focus rings / highlights, no dragging ------------------------
+   Glass controls show NO focus ring or highlight — not the browser's default
+   outline, not one of ours — whether focused by mouse, touch or keyboard.
+   :where() = no specificity: a site that wants a ring adds its own. */
+:where([data-glass-active], [data-gp-switch], [data-gp-slider], [data-gp-check], [data-gp-radio], [data-gp-field], [data-gp-lensbar] [data-gp-item]):is(:focus, :focus-visible),
+/* (the one-knob range / vertical slider is focusable itself; the stepper's − / + halves) */
+:where([data-gp-range], [data-gp-stepper] > [data-gp-step]):is(:focus, :focus-visible),
+:where([data-gp-check], [data-gp-radio]):is(:focus, :focus-visible) > [data-gp-box] {
+  outline: none;
+}
+:where([data-gp-field]) :where(input, textarea):is(:focus, :focus-visible) {
+  outline: none;
+}
+:where([data-glass-active], [data-gp-lensbar] [data-gp-item]) {
+  -webkit-tap-highlight-color: transparent; /* (no grey tap flash on phones) */
+}
+/* Pressing a glass button / link and moving must never pick up a ghost image
+   of the link or an image in it (useGlass.js also cancels dragstart — Firefox). */
+:where(a[href][data-glass-active], button[data-glass-active], [role='button'][data-glass-active], [role='tab'][data-glass-active], [role='menuitem'][data-glass-active]),
+:where(a[href][data-glass-active], button[data-glass-active], [role='button'][data-glass-active], [role='tab'][data-glass-active], [role='menuitem'][data-glass-active]) :where(a, img, svg),
+:where(a[href]):has(> [data-glass-active]) {
+  -webkit-user-drag: none;
+  user-drag: none;
+}
+
+/* =============================================================================
+ * Scroll edge effect (scrollEdge.js — <GlassScrollEdge>, createScrollEdge,
+ * data-glassparency-scroll-edge). Not tied to html[data-glass]: it works with
+ * the glass on, off or unavailable. The host is the scroller's first child,
+ * sticky at the top of the scrollport; it takes no room (negative margins)
+ * and spans the padding box. Its two layers sit at the visible top and
+ * bottom edges; each is a progressive blur (backdrop-filter slices with
+ * growing blur, each masked to a shorter band) over a colour fade.
+ * ========================================================================== */
+[data-gp-scroll-edge] {
+  display: block;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  flex: none;
+  align-self: stretch;
+  height: var(--gp-se-h, 0px);
+  margin: calc(-1 * var(--gp-se-pt, 0px)) calc(-1 * var(--gp-se-pr, 0px)) calc(-1 * var(--gp-se-h, 0px)) calc(-1 * var(--gp-se-pl, 0px));
+  padding: 0;
+  border: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+/* The page itself scrolls: the host covers the viewport instead. */
+[data-gp-scroll-edge='page'] {
+  position: fixed;
+  inset: 0;
+  height: auto;
+  margin: 0;
+  z-index: 2;
+}
+[data-gp-se-layer] {
+  --gp-se-inset: var(--gp-se-inset-top, 0px);
+  --gp-se-dir: to bottom;
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: calc(var(--gp-se-inset) + var(--gp-se-size, 32px));
+}
+[data-gp-se-layer][hidden] {
+  display: none;
+}
+[data-gp-se-layer='bottom'] {
+  --gp-se-inset: var(--gp-se-inset-bottom, 0px);
+  --gp-se-dir: to top;
+  /* a scrollport height below the host's top */
+  top: calc(var(--gp-se-vh, 100%) - var(--gp-se-inset) - var(--gp-se-size, 32px));
+}
+[data-gp-scroll-edge='page'] > [data-gp-se-layer='bottom'] {
+  top: auto;
+  bottom: 0;
+}
+[data-gp-se-layer] > i {
+  position: absolute;
+  inset: 0;
+  display: block;
+  -webkit-mask-image: var(--gp-se-mask);
+  mask-image: var(--gp-se-mask);
+}
+/* Where the effect starts: the bar's vertical CENTRE (--gp-se-start = half
+   the inset), ramping up to full strength at the bar's edge and fading out
+   beyond it. Behind the top half of the bar the layers paint nothing — a
+   square band of colour there showed through the bar's rounded corners as
+   dark, sharp corners — and starting at the centre (instead of exactly at
+   the bar's edge) hides where the effect begins behind the glass, so there's
+   no visible hard line. */
+[data-gp-se-layer] {
+  --gp-se-start: calc(var(--gp-se-inset) * 0.5);
+}
+/* Soft: three slices — light blur over the whole fade, more blur over less
+   of it, the most only near the bar — over the colour fading out. */
+[data-gp-se-effect='soft'] > [data-gp-se-layer] {
+  background: linear-gradient(
+    var(--gp-se-dir),
+    transparent 0,
+    transparent var(--gp-se-start),
+    color-mix(in srgb, var(--gp-se-color, #fff) 55%, transparent) var(--gp-se-inset),
+    transparent 100%
+  );
+}
+[data-gp-se-effect='soft'] > [data-gp-se-layer] > i:nth-child(1) {
+  --gp-se-mask: linear-gradient(var(--gp-se-dir), transparent 0, transparent var(--gp-se-start), #000 var(--gp-se-inset), #000 calc(var(--gp-se-inset) + var(--gp-se-size, 32px) * 0.35), transparent 100%);
+  -webkit-backdrop-filter: blur(1.5px);
+  backdrop-filter: blur(1.5px);
+}
+[data-gp-se-effect='soft'] > [data-gp-se-layer] > i:nth-child(2) {
+  --gp-se-mask: linear-gradient(var(--gp-se-dir), transparent 0, transparent var(--gp-se-start), #000 var(--gp-se-inset), #000 calc(var(--gp-se-inset) + var(--gp-se-size, 32px) * 0.1), transparent calc(var(--gp-se-inset) + var(--gp-se-size, 32px) * 0.7));
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+}
+[data-gp-se-effect='soft'] > [data-gp-se-layer] > i:nth-child(3) {
+  --gp-se-mask: linear-gradient(var(--gp-se-dir), transparent 0, transparent var(--gp-se-start), #000 var(--gp-se-inset), #000 var(--gp-se-inset), transparent calc(var(--gp-se-inset) + var(--gp-se-size, 32px) * 0.4));
+  -webkit-backdrop-filter: blur(9px);
+  backdrop-filter: blur(9px);
+}
+/* Hard: one strong blur slice and a mostly opaque backing, both ending in a
+   crisp line (a 1.5px step) where the soft fade would end. */
+[data-gp-se-effect='hard'] > [data-gp-se-layer] {
+  background: linear-gradient(
+    var(--gp-se-dir),
+    transparent 0,
+    transparent var(--gp-se-start),
+    color-mix(in srgb, var(--gp-se-color, #fff) 82%, transparent) var(--gp-se-inset),
+    color-mix(in srgb, var(--gp-se-color, #fff) 72%, transparent) calc(100% - 1.5px),
+    transparent 100%
+  );
+}
+[data-gp-se-effect='hard'] > [data-gp-se-layer] > i:nth-child(1) {
+  --gp-se-mask: linear-gradient(var(--gp-se-dir), transparent 0, transparent var(--gp-se-start), #000 var(--gp-se-inset), #000 calc(100% - 1.5px), transparent 100%);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+}
+[data-gp-se-effect='hard'] > [data-gp-se-layer] > i:nth-child(n + 2) {
+  display: none;
+}
+/* Reduce transparency: no blur — a stronger plain fade. */
+@media (prefers-reduced-transparency: reduce) {
+  [data-gp-se-layer] > i {
+    display: none;
+  }
+  [data-gp-se-effect='soft'] > [data-gp-se-layer] {
+    background: linear-gradient(var(--gp-se-dir), transparent 0, transparent var(--gp-se-start), var(--gp-se-color, #fff) var(--gp-se-inset), transparent 100%);
+  }
+}
+
+/* Melting glass moved to the float layer by itself (registry.js
+   liquidNeedsFloat, live.js liftAboveFloat): its own HTML stacks above the
+   float canvas, which would otherwise draw over its label. */
+[data-glass-lifted] {
+  z-index: var(--glass-lift-z, 50);
+}
+[data-glass-lifted][data-glass-lift-pos] {
+  position: relative;
+}
+
+/* =============================================================================
+ * Custom shapes (1.5.2, sdfShape.js): shape: { path } / { svg } / { text }.
+ * WebGL draws the real outline from a distance field; these rules are the
+ * hand-over around it and the CSS-tier fallback (a mask).
+ * ========================================================================== */
+/* The icon a shape was taken from (shape: { svg: 'child' }): the glass IS
+   the icon now, so the original drawing steps aside (it stays in the page
+   for its size and its accessible name). */
+[data-glass-active] [data-glass-shape-source] {
+  visibility: hidden;
+}
+/* Text glass (<GlassText>): the glyphs are the glass, so the DOM text —
+   still there, selectable and read by screen readers — turns see-through
+   wherever glass draws it (WebGL, or the CSS glass below). With no glass
+   at all it stays ordinary text. */
+[data-glass-shape='text']:is([data-glass-drawn], [data-gp-css-on]) {
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+  text-shadow: none !important;
+}
+/* CSS tier: just the frosted, tinted pane, masked to the outline (the edge
+   layers are rounded-rectangle rings, which don't fit a custom outline).
+   The mask sits on the backdrop-filter layer ITSELF: on an ancestor it would
+   make that ancestor the backdrop root, and the pane would frost nothing. */
+[data-glass-shape] > [data-gp-css] > [data-gp-css-layer]:not([data-gp-css-layer='pane']) {
+  display: none !important;
+}
+[data-glass-shape] > [data-gp-css] > [data-gp-css-layer='pane'] {
+  border-radius: 0;
+  -webkit-mask: var(--glass-shape-mask, none) center / 100% 100% no-repeat;
+  mask: var(--glass-shape-mask, none) center / 100% 100% no-repeat;
+}
+
+/* =============================================================================
+ * Arrow popover in CSS glass (overlays.js createPopover opts.arrow, 2026-12-10)
+ * CSS glass can't light a custom outline (above: custom shapes are only the
+ * flat frosted pane), so an arrow popover's BODY keeps every CSS-glass layer
+ * — rim, glint, fold, spec: the look of all the other glass — as a normal
+ * rounded rectangle off the arrow's 12px strip, and the arrow is a small
+ * frosted triangle of its own ([data-gp-arrow-tip]). WebGL draws the one
+ * custom outline instead, so there the triangle is hidden.
+ * ========================================================================== */
+:root [data-gp-popover][data-gp-arrow][data-glass-shape] > [data-gp-css] > [data-gp-css-layer]:not([data-gp-css-layer='pane'], [hidden]) {
+  display: block !important;
+}
+:root [data-gp-popover][data-gp-arrow][data-glass-shape] > [data-gp-css] > [data-gp-css-layer='pane'] {
+  border-radius: inherit;
+  -webkit-mask: none;
+  mask: none;
+}
+/* The layers' box: the body only (inline style says inset 0). */
+:root [data-gp-popover][data-gp-arrow] > [data-gp-css] {
+  border-radius: 22px !important;
+}
+:root [data-gp-popover][data-gp-arrow][data-gp-side='bottom'] > [data-gp-css] {
+  top: 12px !important;
+}
+:root [data-gp-popover][data-gp-arrow][data-gp-side='top'] > [data-gp-css] {
+  bottom: 12px !important;
+}
+/* The arrow: 28 × 12, rounded tip, the pane's own frost + tint. */
+[data-gp-arrow-tip] {
+  display: none;
+  position: absolute;
+  left: calc(var(--gp-arrow-x, 50%) - 14px);
+  width: 28px;
+  height: 12px;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--gp-css-tint, color-mix(in srgb, Canvas 86%, transparent));
+  -webkit-backdrop-filter: blur(var(--gp-css-blur, 0px)) saturate(var(--gp-css-sat, 1)) brightness(var(--gp-css-bright, 1));
+  backdrop-filter: blur(var(--gp-css-blur, 0px)) saturate(var(--gp-css-sat, 1)) brightness(var(--gp-css-bright, 1));
+}
+:root [data-gp-popover][data-gp-arrow]:not([data-glass-drawn], [data-glass-live]) > [data-gp-arrow-tip] {
+  display: block;
+}
+[data-gp-side='bottom'] > [data-gp-arrow-tip] {
+  top: 0;
+  clip-path: path('M0 12.5 Q9 12.5 11 2.4 Q14 -0.6 17 2.4 Q19 12.5 28 12.5 Z');
+}
+[data-gp-side='top'] > [data-gp-arrow-tip] {
+  bottom: 0;
+  clip-path: path('M0 -0.5 Q9 -0.5 11 9.6 Q14 12.6 17 9.6 Q19 -0.5 28 -0.5 Z');
+}
+/* The arrow's edge (CSS glass): the rim layer's brightening backdrop filter
+   + its light, as a 1.5px-bigger triangle drawn under the frosted one — the
+   same outline the CSS glass draws round the body, so the arrow reads as
+   part of the panel instead of melting into the card behind it. (A sibling,
+   not a child: a clipped parent would be a backdrop root and filter nothing.) */
+[data-gp-arrow-tip='rim'] {
+  left: calc(var(--gp-arrow-x, 50%) - 15.5px);
+  width: 31px;
+  height: 13.5px;
+  background: var(--gp-arrow-rim-color, rgb(255 255 255 / 0.22));
+  -webkit-backdrop-filter: brightness(var(--gp-css-glint-exp, 1.35)) saturate(var(--gp-css-glint-sat, 3.1));
+  backdrop-filter: brightness(var(--gp-css-glint-exp, 1.35)) saturate(var(--gp-css-glint-sat, 3.1));
+}
+/* Light theme: white glass on a white card — there the glass is outlined by
+   its soft shadow, so the arrow's rim takes that faint shadow tone. */
+:root[data-theme='light'] [data-gp-arrow-tip='rim'] {
+  --gp-arrow-rim-color: rgb(0 0 0 / 0.1);
+}
+[data-gp-side='bottom'] > [data-gp-arrow-tip='rim'] {
+  top: -1.5px;
+  clip-path: path('M0 14 Q10 14 12.2 2.6 Q15.5 -0.9 18.8 2.6 Q21 14 31 14 Z');
+}
+[data-gp-side='top'] > [data-gp-arrow-tip='rim'] {
+  top: auto;
+  bottom: -1.5px;
+  clip-path: path('M0 -0.5 Q10 -0.5 12.2 10.9 Q15.5 14.4 18.8 10.9 Q21 -0.5 31 -0.5 Z');
+}

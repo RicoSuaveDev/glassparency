@@ -1,0 +1,38 @@
+{
+  "colorScheme": "auto",
+  "tint": null,
+  "controlSize": "regular",
+  "glass": {
+    "variant": "regular",
+    "tint": null,
+    "shape": "capsule",
+    "cornerRadius": 16
+  },
+  "controls": {
+    "button": {
+      "buttonStyle": "glass",
+      "controlSize": null,
+      "tint": null
+    },
+    "toggle": {
+      "tint": null
+    },
+    "slider": {
+      "tint": null
+    },
+    "tabView": {
+      "tint": null
+    },
+    "progressView": {
+      "tint": null
+    },
+    "textField": {
+      "textFieldStyle": "automatic"
+    },
+    "sheet": {
+      "presentationDetents": [
+        "large"
+      ]
+    }
+  }
+}

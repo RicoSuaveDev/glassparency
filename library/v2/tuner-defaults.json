@@ -1,0 +1,2861 @@
+{
+  "about": "Written by the glass tuner's Save as defaults (reference/tuner/save-plugin.js). Read by v2/saved.js. Do not edit by hand: save in the tuner.",
+  "saved": "2026-12-25T05:53:24.337Z",
+  "effects": {
+    "light": {
+      "regular": {
+        "tint": 0.27,
+        "tintColor": "#f2f2f2",
+        "blur": 0,
+        "saturation": 1,
+        "grade": {
+          "name": "tuner-1cyyant",
+          "points": [
+            [
+              0,
+              150
+            ],
+            [
+              32,
+              157
+            ],
+            [
+              64,
+              164
+            ],
+            [
+              96,
+              179.5
+            ],
+            [
+              128,
+              195
+            ],
+            [
+              160,
+              210
+            ],
+            [
+              192,
+              225
+            ],
+            [
+              224,
+              237.7
+            ],
+            [
+              255,
+              250
+            ]
+          ],
+          "chroma": 0.9
+        },
+        "apple": {
+          "edge": {
+            "amount": 1.13,
+            "width": 0.5,
+            "power": 32
+          }
+        },
+        "shadow": 0,
+        "outline": {
+          "color": "#000",
+          "alpha": 0.4,
+          "width": 0.05
+        },
+        "bezel": {
+          "depth": 31.5,
+          "bend": 0,
+          "snell": {
+            "width": 16,
+            "height": 24,
+            "ior": 1.8,
+            "power": 4
+          },
+          "detail": [
+            0.4,
+            4,
+            0.9
+          ],
+          "split": 0,
+          "shine": 0,
+          "zoom": 1.02
+        },
+        "rim": 0,
+        "rimWidth": 0.05,
+        "fresnel": 0,
+        "inner": 0,
+        "innerDeep": 0,
+        "reflection": 0,
+        "caustic": 0,
+        "pointerLight": false
+      },
+      "clear": {
+        "tint": 0.2,
+        "tintColor": "#fff",
+        "blur": 1,
+        "saturation": 1.38,
+        "grade": null,
+        "apple": {
+          "edge": {
+            "bottom": 1,
+            "power": 32,
+            "width": 1,
+            "amount": 0.88
+          }
+        },
+        "shadow": 0,
+        "outline": {
+          "color": "#000",
+          "alpha": 0.35,
+          "width": 0.01
+        },
+        "bezel": {
+          "depth": 31.5,
+          "bend": 0,
+          "snell": {
+            "width": 22.5,
+            "height": 32,
+            "ior": 2.4,
+            "power": 4
+          },
+          "detail": [
+            0.4,
+            4,
+            1
+          ],
+          "split": 0,
+          "shine": 0.4
+        },
+        "rim": 0,
+        "rimWidth": 0.05,
+        "fresnel": 0,
+        "inner": 0.56,
+        "reflection": 0,
+        "caustic": 0,
+        "pointerLight": false
+      },
+      "large": {
+        "tint": 0.15,
+        "tintColor": "#f2f2f2",
+        "blur": 4,
+        "saturation": 1,
+        "grade": {
+          "name": "barLight",
+          "points": [
+            [
+              0,
+              150
+            ],
+            [
+              64,
+              164
+            ],
+            [
+              128,
+              195
+            ],
+            [
+              192,
+              225
+            ],
+            [
+              255,
+              250
+            ]
+          ],
+          "chroma": 0.9
+        },
+        "apple": {
+          "edge": {
+            "power": 32,
+            "amount": 0.36,
+            "width": 0.8
+          }
+        },
+        "shadow": 0,
+        "shadowFlush": false,
+        "outline": {
+          "color": "#000",
+          "alpha": 0.43,
+          "width": 0.45
+        },
+        "bezel": {
+          "depth": 31.5,
+          "bend": 0,
+          "snell": {
+            "width": 24,
+            "height": 72.5,
+            "ior": 1.15,
+            "power": 4
+          },
+          "detail": [
+            0.4,
+            4,
+            1
+          ],
+          "split": 0,
+          "shine": 0.5
+        },
+        "rim": 0,
+        "fresnel": 3,
+        "inner": 0,
+        "reflection": 0,
+        "caustic": 0,
+        "pointerLight": false
+      },
+      "tint": {
+        "tint": 0.9,
+        "tintColor": "#2483ff",
+        "blur": 0,
+        "saturation": 1,
+        "grade": null,
+        "apple": {
+          "edge": {
+            "amount": 0.77,
+            "power": 32,
+            "width": 0.4
+          }
+        },
+        "shadow": 0,
+        "outline": {
+          "color": "#000",
+          "alpha": 0.5,
+          "width": 0.2
+        },
+        "bezel": {
+          "depth": 31.5,
+          "bend": 0,
+          "snell": {
+            "width": 16,
+            "height": 24,
+            "ior": 1.8,
+            "power": 4
+          },
+          "detail": [
+            0.4,
+            4,
+            1
+          ],
+          "split": 0,
+          "shine": 0.23
+        },
+        "rim": 0,
+        "rimWidth": 0.7,
+        "fresnel": 0.57,
+        "inner": 0,
+        "innerDeep": 1,
+        "reflection": 2.13,
+        "caustic": 0,
+        "pointerLight": false
+      },
+      "clearTint": {
+        "tint": 0.81,
+        "tintColor": "#ff7b00",
+        "blur": 0,
+        "saturation": 0,
+        "grade": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              32,
+              32
+            ],
+            [
+              64,
+              64
+            ],
+            [
+              96,
+              96
+            ],
+            [
+              128,
+              41
+            ],
+            [
+              160,
+              166
+            ],
+            [
+              192,
+              225.5
+            ],
+            [
+              224,
+              224
+            ],
+            [
+              255,
+              150
+            ]
+          ],
+          "chroma": 1.53,
+          "name": "tuner-rrrz50"
+        },
+        "apple": {
+          "edge": {
+            "amount": 1,
+            "width": 1,
+            "power": 32
+          }
+        },
+        "shadow": 0,
+        "outline": {
+          "color": "#000",
+          "alpha": 0.3,
+          "width": 0.025
+        },
+        "bezel": {
+          "depth": 31.5,
+          "bend": 0,
+          "snell": {
+            "width": 24,
+            "height": 32,
+            "ior": 2.4,
+            "power": 4
+          },
+          "detail": [
+            0.4,
+            4,
+            1
+          ],
+          "split": 0,
+          "shine": 0.38
+        },
+        "rim": 0,
+        "rimWidth": 0.05,
+        "fresnel": 0,
+        "inner": 0,
+        "innerDeep": 0,
+        "reflection": 0,
+        "caustic": 0,
+        "pointerLight": false
+      }
+    },
+    "dark": {
+      "regular": {
+        "tint": 0.24,
+        "tintColor": "#505050",
+        "blur": 0,
+        "saturation": 1.28,
+        "grade": null,
+        "apple": {
+          "edge": {
+            "power": 32,
+            "amount": 0.58
+          }
+        },
+        "shadow": 0,
+        "outline": {
+          "color": "#000",
+          "alpha": 0.32,
+          "width": 0.25
+        },
+        "bezel": {
+          "depth": 31.5,
+          "bend": 0,
+          "snell": {
+            "width": 16,
+            "height": 24,
+            "ior": 1.8,
+            "power": 4
+          },
+          "detail": [
+            0.4,
+            4,
+            0.6
+          ],
+          "split": 0,
+          "shine": 0.25
+        },
+        "rim": 0,
+        "rimWidth": 0.05,
+        "fresnel": 0,
+        "inner": 0,
+        "innerDeep": 0,
+        "reflection": 0,
+        "caustic": 0,
+        "pointerLight": false
+      },
+      "clear": {
+        "tint": 0.14,
+        "tintColor": "#fff",
+        "blur": 0,
+        "saturation": 1.11,
+        "grade": null,
+        "apple": {
+          "edge": {
+            "width": 2,
+            "amount": 0.55,
+            "power": 32
+          }
+        },
+        "shadow": 0.095,
+        "shadowSoftness": 38,
+        "shadowOffset": 4,
+        "outline": {
+          "color": "#000",
+          "alpha": 0.42,
+          "width": 0.1
+        },
+        "bezel": {
+          "depth": 31.5,
+          "bend": 0,
+          "snell": {
+            "width": 24,
+            "height": 32,
+            "ior": 2.4,
+            "power": 4
+          },
+          "detail": [
+            0.71,
+            4,
+            1
+          ],
+          "split": 0,
+          "shine": 0.5
+        },
+        "rim": 0,
+        "rimWidth": 0.05,
+        "fresnel": 0,
+        "inner": 0,
+        "innerDeep": 0,
+        "reflection": 0,
+        "caustic": 0,
+        "pointerLight": false
+      },
+      "large": {
+        "tint": 0.2,
+        "tintColor": "#444",
+        "blur": 10,
+        "saturation": 1,
+        "grade": {
+          "name": "btnDark",
+          "points": [
+            [
+              0,
+              25
+            ],
+            [
+              64,
+              84
+            ],
+            [
+              128,
+              128
+            ],
+            [
+              192,
+              160
+            ],
+            [
+              255,
+              179
+            ]
+          ],
+          "chroma": 1.045
+        },
+        "apple": {
+          "edge": {
+            "amount": 0.18
+          }
+        },
+        "shadow": 0,
+        "outline": {
+          "color": "#000",
+          "alpha": 0,
+          "width": 1
+        },
+        "bezel": {
+          "depth": 31.5,
+          "bend": 0,
+          "snell": {
+            "width": 24,
+            "height": 72.5,
+            "ior": 1.15,
+            "power": 4
+          },
+          "detail": [
+            0.4,
+            4,
+            1
+          ],
+          "split": 0,
+          "shine": 0.5
+        },
+        "rim": 0,
+        "fresnel": 0.3,
+        "inner": 0,
+        "reflection": 0,
+        "caustic": 0,
+        "pointerLight": false
+      },
+      "tint": {
+        "tint": 0.95,
+        "tintColor": "rgb(0,145,255)",
+        "blur": 0,
+        "saturation": 0.54,
+        "grade": null,
+        "apple": {
+          "edge": {
+            "amount": 0.78,
+            "power": 32,
+            "width": 0.7
+          }
+        },
+        "shadow": 0,
+        "outline": {
+          "color": "#000",
+          "alpha": 0.45,
+          "width": 0.2
+        },
+        "bezel": {
+          "depth": 31.5,
+          "bend": 0,
+          "snell": {
+            "width": 16,
+            "height": 24,
+            "ior": 1.8,
+            "power": 4
+          },
+          "detail": [
+            0.4,
+            4,
+            1
+          ],
+          "split": 0,
+          "shine": 0.27
+        },
+        "rim": 0,
+        "rimWidth": 0.05,
+        "fresnel": 0,
+        "inner": 0,
+        "reflection": 0,
+        "caustic": 0,
+        "pointerLight": false
+      },
+      "clearTint": {
+        "tint": 0.81,
+        "tintColor": "#ff7b00",
+        "blur": 0,
+        "saturation": 0,
+        "grade": {
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              32,
+              32
+            ],
+            [
+              64,
+              64
+            ],
+            [
+              96,
+              96
+            ],
+            [
+              128,
+              41
+            ],
+            [
+              160,
+              166
+            ],
+            [
+              192,
+              225.5
+            ],
+            [
+              224,
+              224
+            ],
+            [
+              255,
+              150
+            ]
+          ],
+          "chroma": 1.53,
+          "name": "tuner-rrrz50"
+        },
+        "apple": {
+          "edge": {
+            "amount": 1,
+            "width": 1,
+            "power": 32
+          }
+        },
+        "shadow": 0,
+        "outline": {
+          "color": "#000",
+          "alpha": 0.24,
+          "width": 0.1
+        },
+        "bezel": {
+          "depth": 31.5,
+          "bend": 0,
+          "snell": {
+            "width": 24,
+            "height": 32,
+            "ior": 2.4,
+            "power": 4
+          },
+          "detail": [
+            0.4,
+            4,
+            1
+          ],
+          "split": 0,
+          "shine": 0.38
+        },
+        "rim": 0,
+        "rimWidth": 0.05,
+        "fresnel": 0,
+        "inner": 0,
+        "innerDeep": 0,
+        "reflection": 0,
+        "caustic": 0,
+        "pointerLight": false
+      }
+    }
+  },
+  "effectsTintSet": {
+    "light": {
+      "tint": true,
+      "clearTint": true
+    },
+    "dark": {
+      "clearTint": true
+    }
+  },
+  "controls": {
+    "switch": {
+      "light": {
+        "knob": {
+          "tint": 0,
+          "grade": null,
+          "blur": 0,
+          "blurCenter": 0,
+          "blurEdge": 0,
+          "bezel": {
+            "depth": 19,
+            "bend": 0,
+            "minify": 0.25,
+            "snell": {
+              "width": 12,
+              "height": 10,
+              "ior": 1.8,
+              "power": 4
+            },
+            "detail": [
+              1,
+              0,
+              0
+            ],
+            "split": 0.02,
+            "shine": 0.5,
+            "zoom": 0.99
+          },
+          "saturation": 1.49,
+          "shadow": 0.125,
+          "outline": {
+            "color": "#000",
+            "alpha": 0.6,
+            "width": 0.1
+          },
+          "rim": 0,
+          "fresnel": 1.49,
+          "inner": 0.77,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "apple": {
+            "ring": {
+              "amount": 0.058,
+              "offset": 21.25,
+              "thickness": 18,
+              "blur": 16
+            },
+            "edge": {
+              "amount": 0.12,
+              "power": 7.5,
+              "width": 2.1
+            }
+          }
+        }
+      },
+      "dark": {
+        "knob": {
+          "tint": 0,
+          "grade": null,
+          "blur": 0,
+          "blurCenter": 0,
+          "blurEdge": 0,
+          "bezel": {
+            "depth": 19,
+            "bend": 0,
+            "minify": 0.25,
+            "snell": {
+              "width": 12,
+              "height": 10,
+              "ior": 1.8,
+              "power": 4
+            },
+            "detail": [
+              1,
+              0,
+              0
+            ],
+            "split": 0.02,
+            "shine": 0.5,
+            "zoom": 0.99
+          },
+          "saturation": 1.49,
+          "shadow": 0.125,
+          "outline": {
+            "color": "#000",
+            "alpha": 0.6,
+            "width": 0.1
+          },
+          "rim": 0,
+          "fresnel": 1.49,
+          "inner": 0.77,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "apple": {
+            "ring": {
+              "amount": 0.3,
+              "offset": 21.25,
+              "thickness": 18,
+              "blur": 16
+            },
+            "edge": {
+              "amount": 0.12,
+              "power": 7.5,
+              "width": 2.1
+            }
+          }
+        }
+      }
+    },
+    "slider": {
+      "light": {
+        "thumb": {
+          "tint": 0,
+          "grade": null,
+          "blur": 0,
+          "blurCenter": 0,
+          "blurEdge": 0,
+          "bezel": {
+            "depth": 19,
+            "bend": 0,
+            "snell": {
+              "width": 15,
+              "height": 9,
+              "ior": 3,
+              "power": 4
+            },
+            "detail": [
+              1,
+              0,
+              0
+            ],
+            "split": 0.02,
+            "shine": 0.5
+          },
+          "saturation": 1,
+          "shadow": 0.105,
+          "outline": {
+            "color": "#000",
+            "alpha": 0.5,
+            "width": 0.25
+          },
+          "rim": 0,
+          "fresnel": 0.3,
+          "inner": 0.3,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "apple": {
+            "edge": {
+              "amount": 0.59,
+              "width": 0.7
+            },
+            "ring": {
+              "amount": 0.082,
+              "offset": 20,
+              "thickness": 25,
+              "blur": 13.5
+            }
+          }
+        }
+      },
+      "dark": {
+        "thumb": {
+          "tint": 0,
+          "grade": null,
+          "blur": 0,
+          "blurCenter": 0,
+          "blurEdge": 0,
+          "bezel": {
+            "depth": 19,
+            "bend": 0,
+            "snell": {
+              "width": 15,
+              "height": 9,
+              "ior": 3,
+              "power": 4
+            },
+            "detail": [
+              1,
+              0,
+              0
+            ],
+            "split": 0.02,
+            "shine": 0.5
+          },
+          "saturation": 1,
+          "shadow": 0.184,
+          "outline": {
+            "color": "#000",
+            "alpha": 0.5,
+            "width": 0.25
+          },
+          "rim": 0,
+          "fresnel": 0.3,
+          "inner": 0.3,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "apple": {
+            "edge": {
+              "amount": 0.45,
+              "width": 0.7
+            },
+            "ring": {
+              "amount": 0.184,
+              "offset": 20,
+              "thickness": 25,
+              "blur": 13.5
+            }
+          }
+        }
+      }
+    },
+    "segmented": {
+      "light": {
+        "lens": {
+          "tint": 0,
+          "grade": null,
+          "blur": 0,
+          "bezel": {
+            "depth": 19,
+            "bend": 40,
+            "snell": {
+              "width": 5,
+              "height": 10,
+              "ior": 1.8,
+              "power": 4
+            },
+            "detail": [
+              1,
+              0,
+              0
+            ],
+            "split": 0.02,
+            "shine": 0.5,
+            "minify": 0.2,
+            "zoom": 1.08
+          },
+          "saturation": 1,
+          "shadow": 0.15,
+          "outline": {
+            "color": "#000",
+            "alpha": 0.52,
+            "width": 0.05
+          },
+          "rim": 0.3,
+          "fresnel": 0.3,
+          "inner": 0.8,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "apple": {
+            "edge": {
+              "amount": 0.8,
+              "bottom": 0.12,
+              "power": 32
+            },
+            "ring": {
+              "amount": 0.074,
+              "offset": 14.25,
+              "blur": 12.25,
+              "thickness": 9.25
+            }
+          },
+          "innerDeep": 0.4
+        }
+      },
+      "dark": {
+        "lens": {
+          "tint": 0,
+          "grade": null,
+          "blur": 0,
+          "bezel": {
+            "depth": 19,
+            "bend": 40,
+            "snell": {
+              "width": 5,
+              "height": 10,
+              "ior": 1.8,
+              "power": 4
+            },
+            "detail": [
+              1,
+              0,
+              0
+            ],
+            "split": 0.02,
+            "shine": 0.5,
+            "minify": 0.2,
+            "zoom": 1.08
+          },
+          "saturation": 1,
+          "shadow": 0.15,
+          "outline": {
+            "color": "#000",
+            "alpha": 0.52,
+            "width": 0.05
+          },
+          "rim": 0.3,
+          "fresnel": 0.3,
+          "inner": 0.8,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "apple": {
+            "edge": {
+              "amount": 0.8,
+              "bottom": 0.12,
+              "power": 32
+            },
+            "ring": {
+              "amount": 0.074,
+              "offset": 14.25,
+              "blur": 12.25,
+              "thickness": 9.25
+            }
+          },
+          "innerDeep": 0.4
+        }
+      }
+    },
+    "buttons": {
+      "light": {
+        "text": {
+          "tint": 0,
+          "grade": {
+            "name": "barLight",
+            "points": [
+              [
+                0,
+                150
+              ],
+              [
+                64,
+                164
+              ],
+              [
+                128,
+                195
+              ],
+              [
+                192,
+                225
+              ],
+              [
+                255,
+                250
+              ]
+            ],
+            "chroma": 0.9
+          },
+          "blur": 0,
+          "bezel": {
+            "depth": 31.5,
+            "bend": 0,
+            "snell": {
+              "width": 16,
+              "height": 24,
+              "ior": 1.8,
+              "power": 4
+            },
+            "detail": [
+              0.4,
+              4,
+              1
+            ],
+            "split": 0,
+            "shine": 0
+          },
+          "saturation": 1,
+          "shadow": 0,
+          "outline": {
+            "color": "#000",
+            "alpha": 0.16,
+            "width": 1
+          },
+          "rim": 0,
+          "fresnel": 0.3,
+          "inner": 0,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "apple": {
+            "edge": {
+              "amount": 0.68,
+              "width": 0.5,
+              "power": 32
+            }
+          },
+          "look": {}
+        },
+        "icon": {
+          "tint": 0.11,
+          "grade": {
+            "name": "barLight",
+            "points": [
+              [
+                0,
+                150
+              ],
+              [
+                64,
+                164
+              ],
+              [
+                128,
+                195
+              ],
+              [
+                192,
+                225
+              ],
+              [
+                255,
+                250
+              ]
+            ],
+            "chroma": 0.9
+          },
+          "blur": 0,
+          "bezel": {
+            "depth": 31.5,
+            "bend": 0,
+            "snell": {
+              "width": 16,
+              "height": 24,
+              "ior": 1.8,
+              "power": 4
+            },
+            "detail": [
+              0.4,
+              4,
+              1
+            ],
+            "split": 0,
+            "shine": 0.13
+          },
+          "saturation": 1,
+          "shadow": 0,
+          "outline": {
+            "color": "#000",
+            "alpha": 0.16,
+            "width": 1
+          },
+          "rim": 0,
+          "fresnel": 0.3,
+          "inner": 0,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "apple": {
+            "edge": {
+              "power": 32,
+              "amount": 0.35,
+              "width": 0.8
+            }
+          },
+          "look": {}
+        },
+        "share": {
+          "tint": 0,
+          "grade": {
+            "name": "barLight",
+            "points": [
+              [
+                0,
+                150
+              ],
+              [
+                64,
+                164
+              ],
+              [
+                128,
+                195
+              ],
+              [
+                192,
+                225
+              ],
+              [
+                255,
+                250
+              ]
+            ],
+            "chroma": 0.9
+          },
+          "blur": 0,
+          "bezel": {
+            "depth": 31.5,
+            "bend": 0,
+            "snell": {
+              "width": 16,
+              "height": 16.5,
+              "ior": 1.8,
+              "power": 4
+            },
+            "detail": [
+              0.4,
+              4,
+              0.1
+            ],
+            "split": 0,
+            "shine": 0.11
+          },
+          "saturation": 1,
+          "shadow": 0,
+          "outline": {
+            "color": "#000",
+            "alpha": 0.16,
+            "width": 1
+          },
+          "rim": 0,
+          "fresnel": 0.3,
+          "inner": 0,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "apple": {
+            "edge": {
+              "power": 27.5,
+              "amount": 0.96,
+              "width": 0.3
+            }
+          },
+          "look": {}
+        },
+        "glassOff": {
+          "tint": 0,
+          "grade": {
+            "name": "barLight",
+            "points": [
+              [
+                0,
+                150
+              ],
+              [
+                64,
+                164
+              ],
+              [
+                128,
+                195
+              ],
+              [
+                192,
+                225
+              ],
+              [
+                255,
+                250
+              ]
+            ],
+            "chroma": 0.9
+          },
+          "blur": 0,
+          "bezel": {
+            "depth": 31.5,
+            "bend": 0,
+            "snell": {
+              "width": 16,
+              "height": 17.5,
+              "ior": 1.8,
+              "power": 4
+            },
+            "detail": [
+              0.4,
+              4,
+              1
+            ],
+            "split": 0,
+            "shine": 0
+          },
+          "saturation": 1,
+          "shadow": 0,
+          "outline": {
+            "color": "#000",
+            "alpha": 0.16,
+            "width": 1
+          },
+          "rim": 0,
+          "fresnel": 0.3,
+          "inner": 0,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "apple": {
+            "edge": {
+              "power": 32,
+              "amount": 0.58,
+              "width": 0.5
+            }
+          },
+          "look": {}
+        },
+        "prom": {
+          "tint": 0.93,
+          "grade": null,
+          "blur": 0,
+          "bezel": {
+            "depth": 31.5,
+            "bend": 0,
+            "snell": {
+              "width": 16,
+              "height": 9.5,
+              "ior": 1.8,
+              "power": 4
+            },
+            "detail": [
+              0.4,
+              4,
+              1
+            ],
+            "split": 0,
+            "shine": 0
+          },
+          "saturation": 1,
+          "shadow": 0,
+          "outline": {
+            "color": "#000",
+            "alpha": 0.26,
+            "width": 1
+          },
+          "rim": 0,
+          "fresnel": 0.3,
+          "inner": 0.58,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "tintColor": "#00315c",
+          "innerDeep": 0.45,
+          "apple": {
+            "edge": {
+              "amount": 1.25,
+              "width": 0.4,
+              "power": 3.5
+            }
+          },
+          "look": {}
+        },
+        "promIcon": {
+          "tint": 1,
+          "grade": {
+            "name": "barLight",
+            "points": [
+              [
+                0,
+                150
+              ],
+              [
+                64,
+                164
+              ],
+              [
+                128,
+                195
+              ],
+              [
+                192,
+                225
+              ],
+              [
+                255,
+                250
+              ]
+            ],
+            "chroma": 0.9
+          },
+          "blur": 0,
+          "bezel": {
+            "depth": 31.5,
+            "bend": 0,
+            "snell": {
+              "width": 16,
+              "height": 24,
+              "ior": 1.8,
+              "power": 4
+            },
+            "detail": [
+              0.4,
+              4,
+              1
+            ],
+            "split": 0,
+            "shine": 0.18
+          },
+          "saturation": 1,
+          "shadow": 0,
+          "outline": {
+            "color": "#000",
+            "alpha": 0.25,
+            "width": 1
+          },
+          "rim": 0.23,
+          "fresnel": 0.3,
+          "inner": 0,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "tintColor": "#0081f3",
+          "apple": {
+            "edge": {
+              "amount": 0.54,
+              "width": 1.2
+            }
+          },
+          "look": {}
+        },
+        "pink": {
+          "tint": 1,
+          "grade": null,
+          "blur": 0,
+          "bezel": {
+            "depth": 31.5,
+            "bend": 0,
+            "snell": {
+              "width": 16,
+              "height": 24,
+              "ior": 1.8,
+              "power": 4
+            },
+            "detail": [
+              0.4,
+              4,
+              1
+            ],
+            "split": 0,
+            "shine": 0.09
+          },
+          "saturation": 1,
+          "shadow": 0,
+          "outline": {
+            "color": "#d51e24",
+            "alpha": 0.58,
+            "width": 1.05
+          },
+          "rim": 0,
+          "fresnel": 0.3,
+          "inner": 0,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "tintColor": "#f5254a",
+          "apple": {
+            "edge": {
+              "amount": 1.48,
+              "width": 0.4,
+              "power": 2.5
+            }
+          },
+          "look": {}
+        },
+        "green": {
+          "tint": 0.81,
+          "grade": {
+            "name": "tuner-1cyyant",
+            "points": [
+              [
+                0,
+                150
+              ],
+              [
+                32,
+                157
+              ],
+              [
+                64,
+                164
+              ],
+              [
+                96,
+                179.5
+              ],
+              [
+                128,
+                195
+              ],
+              [
+                160,
+                210
+              ],
+              [
+                192,
+                225
+              ],
+              [
+                224,
+                237.7
+              ],
+              [
+                255,
+                250
+              ]
+            ],
+            "chroma": 0.9
+          },
+          "blur": 0,
+          "bezel": {
+            "depth": 31.5,
+            "bend": 0,
+            "snell": {
+              "width": 16,
+              "height": 24,
+              "ior": 1.8,
+              "power": 4
+            },
+            "detail": [
+              0.4,
+              4,
+              1
+            ],
+            "split": 0,
+            "shine": 0
+          },
+          "saturation": 0.06,
+          "shadow": 0,
+          "outline": {
+            "color": "#000",
+            "alpha": 0.16,
+            "width": 1
+          },
+          "rim": 0,
+          "fresnel": 0.3,
+          "inner": 0,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "tintColor": "#00ff40",
+          "apple": {
+            "edge": {
+              "width": 0.5,
+              "amount": 0.81,
+              "power": 2.5
+            }
+          },
+          "look": {
+            "fill": "#09a530"
+          }
+        }
+      },
+      "dark": {
+        "text": {
+          "tint": 0.2,
+          "grade": {
+            "name": "tuner-q35avr",
+            "points": [
+              [
+                0,
+                42
+              ],
+              [
+                32,
+                83.5
+              ],
+              [
+                64,
+                120
+              ],
+              [
+                96,
+                126.5
+              ],
+              [
+                128,
+                164.5
+              ],
+              [
+                160,
+                154.5
+              ],
+              [
+                192,
+                255
+              ],
+              [
+                224,
+                255
+              ],
+              [
+                255,
+                255
+              ]
+            ],
+            "chroma": 1.05
+          },
+          "blur": 0,
+          "bezel": {
+            "depth": 31.5,
+            "bend": 0,
+            "snell": {
+              "width": 16,
+              "height": 24,
+              "ior": 1.8,
+              "power": 4
+            },
+            "detail": [
+              0.24,
+              6.1,
+              1.6
+            ],
+            "split": 0,
+            "shine": 0
+          },
+          "saturation": 1.26,
+          "shadow": 0,
+          "outline": {
+            "color": "#000",
+            "alpha": 0.16,
+            "width": 1
+          },
+          "rim": 0,
+          "fresnel": 0.3,
+          "inner": 0,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "apple": {
+            "edge": {
+              "amount": 0.81,
+              "width": 0.5,
+              "power": 5
+            }
+          },
+          "tintColor": "#000000",
+          "look": {}
+        },
+        "icon": {
+          "tint": 0.12,
+          "grade": {
+            "name": "btnDark",
+            "points": [
+              [
+                0,
+                25
+              ],
+              [
+                64,
+                84
+              ],
+              [
+                128,
+                128
+              ],
+              [
+                192,
+                160
+              ],
+              [
+                255,
+                179
+              ]
+            ],
+            "chroma": 1.045
+          },
+          "blur": 0,
+          "bezel": {
+            "depth": 31.5,
+            "bend": 0,
+            "snell": {
+              "width": 16,
+              "height": 24,
+              "ior": 1.8,
+              "power": 4
+            },
+            "detail": [
+              0.4,
+              4,
+              1
+            ],
+            "split": 0,
+            "shine": 0
+          },
+          "saturation": 1,
+          "shadow": 0,
+          "outline": {
+            "color": "#000",
+            "alpha": 0.17,
+            "width": 1
+          },
+          "rim": 0,
+          "fresnel": 0.3,
+          "inner": 0,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "tintColor": "#474747",
+          "apple": {
+            "edge": {
+              "amount": 1.19,
+              "width": 0.4,
+              "power": 1
+            }
+          },
+          "look": {}
+        },
+        "share": {
+          "tint": 0,
+          "grade": null,
+          "blur": 0,
+          "bezel": {
+            "depth": 31.5,
+            "bend": 0,
+            "snell": {
+              "width": 16,
+              "height": 16.5,
+              "ior": 1.8,
+              "power": 4
+            },
+            "detail": [
+              0.22,
+              6.4,
+              0.7
+            ],
+            "split": 0,
+            "shine": 0.11
+          },
+          "saturation": 1,
+          "shadow": 0,
+          "outline": {
+            "color": "#000",
+            "alpha": 0.16,
+            "width": 1
+          },
+          "rim": 0,
+          "fresnel": 0.3,
+          "inner": 0,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "apple": {
+            "edge": {
+              "power": 27.5,
+              "amount": 0.96,
+              "width": 0.3
+            }
+          },
+          "tintColor": "#000000",
+          "look": {}
+        },
+        "glassOff": {
+          "tint": 0,
+          "grade": null,
+          "blur": 0,
+          "bezel": {
+            "depth": 31.5,
+            "bend": 0,
+            "snell": {
+              "width": 16,
+              "height": 17.5,
+              "ior": 1.8,
+              "power": 4
+            },
+            "detail": [
+              0.42,
+              6.9,
+              1
+            ],
+            "split": 0,
+            "shine": 0
+          },
+          "saturation": 1,
+          "shadow": 0,
+          "outline": {
+            "color": "#000",
+            "alpha": 0.16,
+            "width": 1
+          },
+          "rim": 0,
+          "fresnel": 0.3,
+          "inner": 0,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "apple": {
+            "edge": {
+              "power": 32,
+              "amount": 0.58,
+              "width": 0.5
+            }
+          },
+          "look": {}
+        },
+        "prom": {
+          "tint": 0.93,
+          "grade": null,
+          "blur": 0,
+          "bezel": {
+            "depth": 31.5,
+            "bend": 0,
+            "snell": {
+              "width": 16,
+              "height": 9.5,
+              "ior": 1.8,
+              "power": 4
+            },
+            "detail": [
+              0.4,
+              4,
+              1
+            ],
+            "split": 0,
+            "shine": 0
+          },
+          "saturation": 1,
+          "shadow": 0,
+          "outline": {
+            "color": "#000",
+            "alpha": 0.26,
+            "width": 1
+          },
+          "rim": 0,
+          "fresnel": 0.3,
+          "inner": 0.58,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "tintColor": "#00315c",
+          "innerDeep": 0.45,
+          "apple": {
+            "edge": {
+              "amount": 1.25,
+              "width": 0.4,
+              "power": 3.5
+            }
+          },
+          "look": {}
+        },
+        "promIcon": {
+          "tint": 1,
+          "grade": {
+            "name": "tuner-11l9vhn",
+            "points": [
+              [
+                0,
+                150
+              ],
+              [
+                64,
+                164
+              ],
+              [
+                128,
+                195
+              ],
+              [
+                192,
+                225
+              ],
+              [
+                255,
+                250
+              ]
+            ],
+            "chroma": 0.9
+          },
+          "blur": 0,
+          "bezel": {
+            "depth": 31.5,
+            "bend": 0,
+            "snell": {
+              "width": 16,
+              "height": 24,
+              "ior": 1.8,
+              "power": 4
+            },
+            "detail": [
+              0.4,
+              4,
+              1
+            ],
+            "split": 0,
+            "shine": 0.18
+          },
+          "saturation": 1,
+          "shadow": 0,
+          "outline": {
+            "color": "#000",
+            "alpha": 0.25,
+            "width": 1
+          },
+          "rim": 0.23,
+          "fresnel": 0.3,
+          "inner": 0,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "tintColor": "#0081f3",
+          "apple": {
+            "edge": {
+              "amount": 0.54,
+              "width": 1.2
+            }
+          },
+          "look": {}
+        },
+        "pink": {
+          "tint": 1,
+          "grade": null,
+          "blur": 0,
+          "bezel": {
+            "depth": 31.5,
+            "bend": 0,
+            "snell": {
+              "width": 16,
+              "height": 24,
+              "ior": 1.8,
+              "power": 4
+            },
+            "detail": [
+              0.4,
+              4,
+              1
+            ],
+            "split": 0,
+            "shine": 0.09
+          },
+          "saturation": 1,
+          "shadow": 0,
+          "outline": {
+            "color": "#000000",
+            "alpha": 0.17,
+            "width": 1.05
+          },
+          "rim": 0,
+          "fresnel": 0.3,
+          "inner": 0,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "tintColor": "#f5254a",
+          "apple": {
+            "edge": {
+              "amount": 0.78,
+              "width": 0.4,
+              "power": 2.5
+            }
+          },
+          "look": {}
+        },
+        "green": {
+          "tint": 0.81,
+          "grade": {
+            "name": "tuner-1cyyant",
+            "points": [
+              [
+                0,
+                150
+              ],
+              [
+                32,
+                157
+              ],
+              [
+                64,
+                164
+              ],
+              [
+                96,
+                179.5
+              ],
+              [
+                128,
+                195
+              ],
+              [
+                160,
+                210
+              ],
+              [
+                192,
+                225
+              ],
+              [
+                224,
+                237.7
+              ],
+              [
+                255,
+                250
+              ]
+            ],
+            "chroma": 0.9
+          },
+          "blur": 0,
+          "bezel": {
+            "depth": 31.5,
+            "bend": 0,
+            "snell": {
+              "width": 16,
+              "height": 24,
+              "ior": 1.8,
+              "power": 4
+            },
+            "detail": [
+              0.4,
+              4,
+              1
+            ],
+            "split": 0,
+            "shine": 0
+          },
+          "saturation": 0.06,
+          "shadow": 0,
+          "outline": {
+            "color": "#000",
+            "alpha": 0.16,
+            "width": 1
+          },
+          "rim": 0,
+          "fresnel": 0.3,
+          "inner": 0,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "tintColor": "#00ff40",
+          "apple": {
+            "edge": {
+              "width": 0.5,
+              "amount": 0.81,
+              "power": 2.5
+            }
+          },
+          "look": {
+            "fill": "#00d134"
+          }
+        },
+        "promOff": {
+          "tint": 0,
+          "grade": {
+            "name": "btnDark",
+            "points": [
+              [
+                0,
+                25
+              ],
+              [
+                64,
+                84
+              ],
+              [
+                128,
+                128
+              ],
+              [
+                192,
+                160
+              ],
+              [
+                255,
+                179
+              ]
+            ],
+            "chroma": 1.045
+          },
+          "blur": 0,
+          "bezel": {
+            "depth": 31.5,
+            "bend": 0,
+            "snell": {
+              "width": 16,
+              "height": 13,
+              "ior": 1.8,
+              "power": 4
+            },
+            "detail": [
+              0.4,
+              4,
+              1
+            ],
+            "split": 0,
+            "shine": 0
+          },
+          "saturation": 0.67,
+          "shadow": 0,
+          "outline": {
+            "color": "#000",
+            "alpha": 0.2,
+            "width": 0.65
+          },
+          "rim": 0,
+          "fresnel": 0.3,
+          "inner": 0,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "tintColor": "#a49fa4",
+          "apple": {
+            "edge": {
+              "amount": 0.78,
+              "width": 0.5
+            }
+          },
+          "look": {
+            "label": "#bfbfbf"
+          }
+        }
+      }
+    },
+    "search": {
+      "light": {
+        "field": {
+          "tint": 0.29,
+          "grade": {
+            "name": "barLight",
+            "points": [
+              [
+                0,
+                150
+              ],
+              [
+                64,
+                164
+              ],
+              [
+                128,
+                195
+              ],
+              [
+                192,
+                225
+              ],
+              [
+                255,
+                250
+              ]
+            ],
+            "chroma": 0.9
+          },
+          "blur": 0,
+          "bezel": {
+            "depth": 31.5,
+            "bend": 0,
+            "snell": {
+              "width": 16,
+              "height": 25,
+              "ior": 1.8,
+              "power": 4
+            },
+            "detail": [
+              0.4,
+              4,
+              0
+            ],
+            "split": 0,
+            "shine": 0
+          },
+          "saturation": 1,
+          "shadow": 0,
+          "outline": {
+            "color": "#000",
+            "alpha": 0.16,
+            "width": 1
+          },
+          "rim": 0,
+          "fresnel": 0.3,
+          "inner": 0,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "apple": {
+            "edge": {
+              "amount": 1.99,
+              "width": 0.3,
+              "power": 9
+            }
+          }
+        }
+      },
+      "dark": {
+        "field": {
+          "tint": 0.3,
+          "grade": {
+            "name": "tuner-11l9vhn",
+            "points": [
+              [
+                0,
+                150
+              ],
+              [
+                64,
+                164
+              ],
+              [
+                128,
+                195
+              ],
+              [
+                192,
+                225
+              ],
+              [
+                255,
+                250
+              ]
+            ],
+            "chroma": 0.9
+          },
+          "blur": 0,
+          "bezel": {
+            "depth": 31.5,
+            "bend": 0,
+            "snell": {
+              "width": 16,
+              "height": 25,
+              "ior": 1.8,
+              "power": 4
+            },
+            "detail": [
+              0.4,
+              6,
+              0
+            ],
+            "split": 0,
+            "shine": 0
+          },
+          "saturation": 1.69,
+          "shadow": 0,
+          "outline": {
+            "color": "#000",
+            "alpha": 0.16,
+            "width": 1
+          },
+          "rim": 0,
+          "fresnel": 0.3,
+          "inner": 0,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "apple": {
+            "edge": {
+              "amount": 1.99,
+              "width": 0.3,
+              "power": 9
+            }
+          },
+          "tintColor": "#000000"
+        }
+      }
+    },
+    "tabbar": {
+      "light": {
+        "bar": {
+          "tint": 0.18,
+          "grade": {
+            "name": "barLight",
+            "points": [
+              [
+                0,
+                150
+              ],
+              [
+                64,
+                164
+              ],
+              [
+                128,
+                195
+              ],
+              [
+                192,
+                225
+              ],
+              [
+                255,
+                250
+              ]
+            ],
+            "chroma": 0.9
+          },
+          "blur": 0,
+          "bezel": {
+            "depth": 31.5,
+            "bend": 12.5,
+            "snell": {
+              "width": 22,
+              "height": 27,
+              "ior": 2.55,
+              "power": 4.5
+            },
+            "detail": [
+              0.4,
+              4,
+              0.6
+            ],
+            "split": 0,
+            "shine": 0
+          },
+          "saturation": 1,
+          "shadow": 0.01,
+          "outline": {
+            "color": "#000",
+            "alpha": 0.19,
+            "width": 1
+          },
+          "rim": 0,
+          "fresnel": 0.3,
+          "inner": 0,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "apple": {
+            "edge": {
+              "amount": 1.1,
+              "width": 0.3,
+              "power": 4,
+              "feather": 32,
+              "thickness": 0,
+              "blur": 3.6,
+              "bottom": 0.74,
+              "saturation": 2.19
+            }
+          },
+          "cornerN": 2.31,
+          "look": {
+            "heldOverlay": 0.16
+          }
+        },
+        "selection": {
+          "tint": 0.19,
+          "grade": null,
+          "refract": 0,
+          "magnify": 0,
+          "dispersion": 0,
+          "blurCenter": 0,
+          "blurEdge": 0,
+          "blur": 2,
+          "saturation": 1.3,
+          "shadow": 0,
+          "rim": 0,
+          "fresnel": 0,
+          "inner": 0,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "look": {
+            "iconColor": "#007bee",
+            "fade": 0,
+            "transparency": 0,
+            "barStrength": 1
+          },
+          "bezel": {
+            "snell": {},
+            "detail": []
+          },
+          "rimWidth": 0.05,
+          "innerDeep": 0,
+          "tintColor": "#454545"
+        },
+        "held": {
+          "tint": 0,
+          "grade": null,
+          "blur": 0,
+          "bezel": {
+            "depth": 12,
+            "bend": 15,
+            "zoom": 0.85,
+            "split": 0.4,
+            "shine": 0,
+            "minify": 0,
+            "snell": {
+              "width": 0,
+              "height": 0,
+              "ior": 5,
+              "power": 10
+            },
+            "detail": [
+              0,
+              0
+            ]
+          },
+          "saturation": 1,
+          "shadow": 0.04,
+          "outline": {
+            "color": "#000",
+            "alpha": 0.26,
+            "width": 1
+          },
+          "rim": 0,
+          "fresnel": 0.3,
+          "inner": 0,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "innerDeep": 0,
+          "opacity": 0,
+          "look": {
+            "height": 70
+          },
+          "cornerN": 2.17,
+          "cornerExtent": 1.24,
+          "tintColor": "#000000",
+          "apple": {
+            "edge": {
+              "amount": 0.31,
+              "power": 16.5,
+              "width": 0.6,
+              "blur": 25.1,
+              "feather": 0,
+              "thickness": 0,
+              "saturation": 2.36
+            },
+            "ring": {
+              "amount": 0.112,
+              "offset": 13
+            }
+          }
+        }
+      },
+      "dark": {
+        "bar": {
+          "tint": 0.36,
+          "grade": {
+            "name": "tuner-11l9vhn",
+            "points": [
+              [
+                0,
+                150
+              ],
+              [
+                64,
+                164
+              ],
+              [
+                128,
+                195
+              ],
+              [
+                192,
+                225
+              ],
+              [
+                255,
+                250
+              ]
+            ],
+            "chroma": 0.9
+          },
+          "blur": 0,
+          "bezel": {
+            "depth": 31.5,
+            "bend": 12.5,
+            "snell": {
+              "width": 22,
+              "height": 27,
+              "ior": 2.55,
+              "power": 4.5
+            },
+            "detail": [
+              1,
+              4,
+              2.7
+            ],
+            "split": 0,
+            "shine": 0
+          },
+          "saturation": 1.95,
+          "shadow": 0.01,
+          "outline": {
+            "color": "#000",
+            "alpha": 0.19,
+            "width": 1
+          },
+          "rim": 0,
+          "fresnel": 0.3,
+          "inner": 0,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "apple": {
+            "edge": {
+              "amount": 1.1,
+              "width": 0.3,
+              "power": 4,
+              "feather": 32,
+              "thickness": 0,
+              "blur": 3.6,
+              "bottom": 0.74,
+              "saturation": 2.19
+            }
+          },
+          "cornerN": 2.31,
+          "tintColor": "#1a1416",
+          "look": {
+            "heldOverlay": 0.19
+          }
+        },
+        "selection": {
+          "tint": 0.25,
+          "grade": null,
+          "refract": 0,
+          "magnify": 0,
+          "dispersion": 0,
+          "blurCenter": 0,
+          "blurEdge": 0,
+          "blur": 1.75,
+          "saturation": 1.3,
+          "shadow": 0,
+          "rim": 0,
+          "fresnel": 0,
+          "inner": 0,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "look": {
+            "iconColor": "#46d7ff",
+            "fade": 0,
+            "transparency": 0,
+            "barStrength": 1
+          },
+          "bezel": {
+            "snell": {},
+            "detail": []
+          },
+          "tintColor": "#000000",
+          "rimWidth": 0.05,
+          "innerDeep": 0
+        },
+        "held": {
+          "tint": 0,
+          "grade": null,
+          "blur": 0,
+          "bezel": {
+            "depth": 12,
+            "bend": 15,
+            "zoom": 0.85,
+            "split": 0.21,
+            "shine": 0,
+            "minify": 0,
+            "snell": {
+              "width": 0,
+              "height": 0,
+              "ior": 5,
+              "power": 10
+            },
+            "detail": [
+              0,
+              0,
+              0
+            ]
+          },
+          "saturation": 1,
+          "shadow": 0.04,
+          "outline": {
+            "color": "#000",
+            "alpha": 0.26,
+            "width": 1
+          },
+          "rim": 0,
+          "fresnel": 0,
+          "inner": 0,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "innerDeep": 0,
+          "opacity": 0,
+          "look": {
+            "height": 70,
+            "barStrength": 1
+          },
+          "cornerN": 2.17,
+          "cornerExtent": 1.24,
+          "tintColor": "#000000",
+          "apple": {
+            "edge": {
+              "amount": 0.31,
+              "power": 16.5,
+              "width": 0.6,
+              "blur": 25.1,
+              "feather": 0,
+              "thickness": 0,
+              "saturation": 2.36
+            },
+            "ring": {
+              "amount": 0.078,
+              "offset": 13
+            }
+          }
+        }
+      }
+    },
+    "textfield": {
+      "light": {
+        "field": {
+          "tint": 0.59,
+          "grade": {
+            "name": "barLight",
+            "points": [
+              [
+                0,
+                150
+              ],
+              [
+                64,
+                164
+              ],
+              [
+                128,
+                195
+              ],
+              [
+                192,
+                225
+              ],
+              [
+                255,
+                250
+              ]
+            ],
+            "chroma": 0.9
+          },
+          "blur": 0,
+          "bezel": {
+            "depth": 31.5,
+            "bend": 0,
+            "snell": {
+              "width": 19,
+              "height": 25,
+              "ior": 1.8,
+              "power": 3.9
+            },
+            "detail": [
+              0.31,
+              6.4,
+              0
+            ],
+            "split": 0,
+            "shine": 0,
+            "minify": 0.095
+          },
+          "saturation": 2.5,
+          "shadow": 0,
+          "outline": {
+            "color": "#000",
+            "alpha": 0.16,
+            "width": 1
+          },
+          "rim": 0,
+          "fresnel": 0,
+          "inner": 0,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "tintColor": "#e8e8e8",
+          "apple": {
+            "edge": {
+              "amount": 0.84,
+              "width": 0.4,
+              "saturation": 4.64,
+              "feather": 0.55,
+              "blur": 16
+            }
+          }
+        }
+      },
+      "dark": {
+        "field": {
+          "tint": 0.29,
+          "grade": {
+            "name": "tuner-11l9vhn",
+            "points": [
+              [
+                0,
+                150
+              ],
+              [
+                64,
+                164
+              ],
+              [
+                128,
+                195
+              ],
+              [
+                192,
+                225
+              ],
+              [
+                255,
+                250
+              ]
+            ],
+            "chroma": 0.9
+          },
+          "blur": 0,
+          "bezel": {
+            "depth": 31.5,
+            "bend": 0,
+            "snell": {
+              "width": 19,
+              "height": 25,
+              "ior": 1.8,
+              "power": 3.9
+            },
+            "detail": [
+              0.31,
+              5.6,
+              1.5
+            ],
+            "split": 0,
+            "shine": 0,
+            "minify": 0.095
+          },
+          "saturation": 2.5,
+          "shadow": 0,
+          "outline": {
+            "color": "#000",
+            "alpha": 0.16,
+            "width": 1
+          },
+          "rim": 0,
+          "fresnel": 0,
+          "inner": 0,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "tintColor": "#000000",
+          "apple": {
+            "edge": {
+              "amount": 0.25,
+              "width": 0.4,
+              "saturation": 4.64,
+              "feather": 0.55,
+              "blur": 16
+            }
+          }
+        }
+      }
+    },
+    "sheet": {
+      "dark": {
+        "sheet": {
+          "tint": 0.27,
+          "grade": {
+            "name": "btnDark",
+            "points": [
+              [
+                0,
+                25
+              ],
+              [
+                64,
+                84
+              ],
+              [
+                128,
+                128
+              ],
+              [
+                192,
+                160
+              ],
+              [
+                255,
+                179
+              ]
+            ],
+            "chroma": 1.045
+          },
+          "blur": 67,
+          "bezel": {
+            "depth": 31.5,
+            "bend": 0,
+            "snell": {
+              "width": 16,
+              "height": 24,
+              "ior": 1.8,
+              "power": 4
+            },
+            "detail": [
+              0,
+              10,
+              4
+            ],
+            "split": 0,
+            "shine": 0.5
+          },
+          "saturation": 0.48,
+          "shadow": 0,
+          "outline": {
+            "color": "#000",
+            "alpha": 0.25,
+            "width": 1
+          },
+          "rim": 0,
+          "fresnel": 0.3,
+          "inner": 0,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "tintColor": "#000000"
+        }
+      }
+    },
+    "morph": {
+      "light": {
+        "lens": {
+          "tint": 0.3,
+          "grade": {
+            "name": "barLight",
+            "points": [
+              [
+                0,
+                150
+              ],
+              [
+                64,
+                164
+              ],
+              [
+                128,
+                195
+              ],
+              [
+                192,
+                225
+              ],
+              [
+                255,
+                250
+              ]
+            ],
+            "chroma": 0.9
+          },
+          "blur": 0,
+          "bezel": {
+            "depth": 31.5,
+            "bend": 0,
+            "snell": {
+              "width": 16,
+              "height": 24,
+              "ior": 1.8,
+              "power": 4
+            },
+            "detail": [
+              0.4,
+              4,
+              0.4
+            ],
+            "split": 0,
+            "shine": 0
+          },
+          "saturation": 1,
+          "shadow": 0,
+          "outline": {
+            "color": "#000",
+            "alpha": 0.16,
+            "width": 1
+          },
+          "rim": 0,
+          "fresnel": 0.3,
+          "inner": 0,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false
+        }
+      },
+      "dark": {
+        "lens": {
+          "tint": 0.75,
+          "grade": {
+            "name": "btnDark",
+            "points": [
+              [
+                0,
+                25
+              ],
+              [
+                64,
+                84
+              ],
+              [
+                128,
+                128
+              ],
+              [
+                192,
+                160
+              ],
+              [
+                255,
+                179
+              ]
+            ],
+            "chroma": 1.045
+          },
+          "blur": 0,
+          "bezel": {
+            "depth": 31.5,
+            "bend": 0,
+            "snell": {
+              "width": 16,
+              "height": 24,
+              "ior": 1.8,
+              "power": 4
+            },
+            "detail": [
+              0.4,
+              0,
+              0.6
+            ],
+            "split": 0,
+            "shine": 0.5
+          },
+          "saturation": 1,
+          "shadow": 0,
+          "outline": {
+            "color": "#000",
+            "alpha": 0,
+            "width": 1
+          },
+          "rim": 0.3,
+          "fresnel": 0.3,
+          "inner": 0,
+          "reflection": 0,
+          "caustic": 0,
+          "pointerLight": false,
+          "tintColor": "#a1a1a1"
+        }
+      }
+    }
+  }
+}

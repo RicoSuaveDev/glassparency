@@ -324,9 +324,24 @@ const hideLeftOut = {
  * cut-off line ends in clipped letters instead of "…" (and the picture has no
  * "…" — invisible through the frost anyway).
  *
- * Added in beforeClone (runs just before snapDOM's ellipsis pass), removed in
- * afterClone (the live page isn't read after that); take() also removes it in
- * `finally` in case the capture throws in between.
+ * Added in beforeClone (runs just before snapDOM's ellipsis pass) and removed
+ * on the NEXT ANIMATION FRAME — i.e. before the browser paints again.
+ *
+ * Why so soon (2026-11-25, "…" flickering everywhere in the app): the hold
+ * used to stay on until afterClone, but the copy runs across many frames
+ * (fast:false lets the page keep painting), so every picture (~1/s while the
+ * page changes) PAINTED a few frames of clipped letters ("Niobe Vaeire | In
+ * Progre", "just no") where "…" belongs — visible flicker on every cut-off
+ * line. The hold is only needed for snapDOM's ellipsis pass, which runs
+ * synchronously in the same task as beforeClone (snapDOM: await beforeClone
+ * hooks → ellipsis pass → clone; nothing in between waits on a timer or a
+ * frame), so a requestAnimationFrame callback always runs after it and
+ * before any paint: no frame is ever painted with the clip on. The rest of
+ * the copy then just sees normal `ellipsis` text and keeps it as CSS
+ * (the browser draws the "…" in the picture itself).
+ *
+ * afterClone and take()'s `finally` still remove it too (safety nets, e.g. a
+ * hidden tab where frames don't run, or a capture that throws).
  */
 let clipStyle = null;
 let styleNonce = ''; // CSP nonce for the <style> (GlassProvider's nonce prop)
@@ -350,6 +365,13 @@ const keepLiveLayout = {
   name: 'dp-glass-keep-live-layout',
   beforeClone() {
     holdEllipsis(true);
+    // Drop it before the next paint (see the comment above holdEllipsis).
+    // Remember WHICH <style> this frame removes, so a late callback can never
+    // remove the hold of a newer capture.
+    const mine = clipStyle;
+    requestAnimationFrame(() => {
+      if (clipStyle === mine) holdEllipsis(false);
+    });
   },
   afterClone() {
     holdEllipsis(false);

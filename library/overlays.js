@@ -47,6 +47,73 @@ const clamp = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const clamp01 = (n) => clamp(n, 0, 1);
 const lerp = (a, b, t) => a + (b - a) * t;
 const EDGE = 8; // px kept between an overlay and the window edge
+
+/**
+ * The part of the window overlays may use, top to bottom (2026-12-21).
+ * Bars that float over the page — a bottom tab bar, a fixed header — mark
+ * themselves with `data-gp-avoid`; popovers and menus then open in the space
+ * BETWEEN them instead of under them (and flip up / down by that space, not
+ * the whole window). A marked element in the bottom half of the window
+ * pushes the bottom limit up to its top edge; one in the top half pushes the
+ * top limit down to its bottom edge. Hidden / zero-size ones are skipped,
+ * and so is the element the popover is opened from (`except`) — a button
+ * inside the tab bar itself still gets its menu. Read fresh on every
+ * placement, so scrolling headers and bars that hide are followed.
+ * @param {Element} [except]  the anchor (its own bar doesn't count)
+ * @returns {{ top: number, bottom: number }}  usable band, EDGE included
+ */
+function viewBand(except) {
+  const vh = window.innerHeight;
+  let top = EDGE;
+  let bottom = vh - EDGE;
+  if (typeof document !== 'undefined') {
+    for (const el of document.querySelectorAll('[data-gp-avoid]')) {
+      if (except && el.contains(except)) continue;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height || r.bottom <= 0 || r.top >= vh) continue;
+      if (r.top >= vh / 2) bottom = Math.min(bottom, r.top - EDGE);
+      else if (r.bottom <= vh / 2) top = Math.max(top, r.bottom + EDGE);
+    }
+  }
+  // Never squeeze it shut: with less than ~a third of the window left,
+  // fall back to the whole window (better under a bar than nowhere).
+  if (bottom - top < vh / 3) return { top: EDGE, bottom: vh - EDGE };
+  return { top, bottom };
+}
+// Arrow popovers (createPopover opts.arrow — the iPhone's popover arrow):
+const ARROW_W = 28; // arrow base width (px)
+const ARROW_H = 12; // arrow height = the room it takes on its side (px)
+const ARROW_GAP = 6; // between the arrow's tip and the button (px)
+const ARROW_R = 22; // the panel's corner radius (matches glass.css)
+
+/**
+ * The outline of an arrow popover, w × h px: a rounded body with an arrow on
+ * its top (`down` — the panel is below the button) or bottom edge, its tip at
+ * x = ax. The tip and the arrow's foot are rounded a little, like iOS.
+ */
+function arrowPath(w, h, ax, down) {
+  const r = Math.min(ARROW_R, (h - ARROW_H) / 2, w / 2);
+  const y0 = down ? ARROW_H : 0; // body top
+  const y1 = down ? h : h - ARROW_H; // body bottom
+  const hw = ARROW_W / 2;
+  const n = (v) => Math.round(v * 100) / 100;
+  // Arrow: foot (soft) → tip (rounded) → foot (soft). On top it goes up
+  // (y0 → 0), on the bottom down (y1 → h).
+  const tipY = down ? 0 : h;
+  const arrowTop = `L${n(ax - hw)} ${n(y0)} Q${n(ax - hw / 2.6)} ${n(y0)} ${n(ax - 3)} ${n(tipY + 2.4)} Q${n(ax)} ${n(tipY - 0.6)} ${n(ax + 3)} ${n(tipY + 2.4)} Q${n(ax + hw / 2.6)} ${n(y0)} ${n(ax + hw)} ${n(y0)}`;
+  const arrowBottom = `L${n(ax + hw)} ${n(y1)} Q${n(ax + hw / 2.6)} ${n(y1)} ${n(ax + 3)} ${n(tipY - 2.4)} Q${n(ax)} ${n(tipY + 0.6)} ${n(ax - 3)} ${n(tipY - 2.4)} Q${n(ax - hw / 2.6)} ${n(y1)} ${n(ax - hw)} ${n(y1)}`;
+  return [
+    `M${n(r)} ${n(y0)}`,
+    down ? arrowTop : '',
+    `L${n(w - r)} ${n(y0)} Q${n(w)} ${n(y0)} ${n(w)} ${n(y0 + r)}`,
+    `L${n(w)} ${n(y1 - r)} Q${n(w)} ${n(y1)} ${n(w - r)} ${n(y1)}`,
+    down ? '' : arrowBottom,
+    `L${n(r)} ${n(y1)} Q0 ${n(y1)} 0 ${n(y1 - r)}`,
+    `L0 ${n(y0 + r)} Q0 ${n(y0)} ${n(r)} ${n(y0)} Z`,
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
 let uid = 0;
 const newId = (p) => `gp-${p}-${++uid}`;
 
@@ -164,17 +231,17 @@ function measure(el) {
  * placement: 'bottom' | 'top' | 'auto' (below, unless only above fits);
  * align: 'start' | 'center' | 'end'.
  */
-function placeBox(r, w, h, { placement = 'auto', align = 'start', offset = 8 } = {}) {
+function placeBox(r, w, h, { placement = 'auto', align = 'start', offset = 8, except } = {}) {
   const vw = window.innerWidth;
-  const vh = window.innerHeight;
+  const band = viewBand(except); // (between marked bars — viewBand)
   const below = r.bottom + offset;
   const above = r.top - offset - h;
   let side = placement;
-  if (side === 'auto') side = below + h <= vh - EDGE || above < EDGE ? 'bottom' : 'top';
+  if (side === 'auto') side = below + h <= band.bottom || above < band.top ? 'bottom' : 'top';
   const top = side === 'bottom' ? below : above;
   let left = align === 'center' ? r.left + r.width / 2 - w / 2 : align === 'end' ? r.right - w : r.left;
   left = clamp(left, EDGE, Math.max(EDGE, vw - w - EDGE));
-  return { left, top: clamp(top, EDGE, Math.max(EDGE, vh - h - EDGE)), side };
+  return { left, top: clamp(top, band.top, Math.max(band.top, band.bottom - h)), side };
 }
 
 // =============================================================================
@@ -207,6 +274,15 @@ function placeBox(r, w, h, { placement = 'auto', align = 'start', offset = 8 } =
  *   placement  "bottom": opens downwards from the button's top edge; "top":
  *              upwards from its bottom edge; "auto" (default): down unless
  *              only up fits.
+ *   arrow      (2026-12-10) the iPhone's ARROW popover instead: the panel
+ *              opens NEXT to the button (below it, or above when only that
+ *              fits) with a little arrow pointing at the button, and grows
+ *              out of that arrow's tip (the button stays as it is — it isn't
+ *              covered). The arrow is part of the glass itself: the panel's
+ *              outline becomes a custom path shape (sdfShape.js) — rounded
+ *              panel + arrow — so the rim, light and refraction follow it
+ *              (the CSS glass is masked to it). Centred on
+ *              the button unless `align` says otherwise.
  */
 export function createPopover(anchor, pop, opts = {}) {
   prewarm();
@@ -228,7 +304,29 @@ export function createPopover(anchor, pop, opts = {}) {
   // The panel's glass: on the overlay's canvas (above the page), WebGL (it
   // blends from the button's look every frame).
   let props = opts.props || {};
-  const fixedOf = () => ({ layer: 'modal', sampler: 'webgl', ...props });
+  // Arrow popovers: the outline (rounded panel + arrow) as a custom path shape.
+  const arrow = Boolean(opts.arrow);
+  let arrowShape = null; // { path, viewBox, fit } — set by place()
+  // CSS glass (phones / no WebGL) can't light a custom outline — custom
+  // shapes there are a flat frosted pane — so there the body stays a normal
+  // rounded-rectangle CSS glass (rim, glint, edge light: glass.css "Arrow
+  // popover") and the arrow is this little frosted triangle of its own.
+  // (WebGL draws the one custom outline and hides it.)
+  let tip = null;
+  if (arrow) {
+    pop.setAttribute('data-gp-arrow', '');
+    // Its edge: the CSS glass's own rim layer (same brightening backdrop
+    // filter + light, glass.css) as a slightly bigger triangle under it, so
+    // the arrow keeps the outline the body's rim gives the panel.
+    const rim = document.createElement('span');
+    rim.setAttribute('data-gp-arrow-tip', 'rim');
+    rim.setAttribute('aria-hidden', 'true');
+    tip = document.createElement('span');
+    tip.setAttribute('data-gp-arrow-tip', '');
+    tip.setAttribute('aria-hidden', 'true');
+    pop.append(rim, tip);
+  }
+  const fixedOf = () => ({ layer: 'modal', sampler: 'webgl', ...props, ...(arrowShape ? { shape: arrowShape } : {}) });
   let glass = null;
   let setGlass = null;
   let looks = null; // { from: the button's resolved look, to: the panel's }
@@ -236,7 +334,9 @@ export function createPopover(anchor, pop, opts = {}) {
     const to = resolveGlass(group, props);
     const id = Number(anchor.dataset.glassId);
     const e = id ? getEntry(id) : null;
-    looks = { from: e ? resolveGlass(e.group, e.props) : to, to };
+    // (Arrow popovers grow out of their arrow, not out of the button: no
+    // look of the button's to start from.)
+    looks = { from: e && !arrow ? resolveGlass(e.group, e.props) : to, to };
   };
 
   /** Into the overlay (open) / back into the page (closed). */
@@ -281,24 +381,69 @@ export function createPopover(anchor, pop, opts = {}) {
   };
   /** Where the panel opens: over the button, growing down (or up) from it. */
   const place = () => {
+    if (arrow) return placeArrow();
     F = anchorBox();
     const { w, h } = measure(pop);
     const vw = window.innerWidth;
-    const vh = window.innerHeight;
+    const band = viewBand(anchor); // between marked bars (tab bar, header)
     const pl = opts.placement || 'auto';
-    const down = pl === 'bottom' || (pl !== 'top' && (F.top + h <= vh - EDGE || F.bottom - h < EDGE));
+    const down = pl === 'bottom' || (pl !== 'top' && (F.top + h <= band.bottom || F.bottom - h < band.top));
     const align = opts.align || 'start';
     let left = align === 'center' ? F.left + F.width / 2 - w / 2 : align === 'end' ? F.right - w : F.left;
     left = clamp(left, EDGE, Math.max(EDGE, vw - w - EDGE));
-    const top = clamp(down ? F.top : F.bottom - h, EDGE, Math.max(EDGE, vh - h - EDGE));
+    const top = clamp(down ? F.top : F.bottom - h, band.top, Math.max(band.top, band.bottom - h));
     T = { left, top, width: w || 1, height: h || 1 };
     Object.assign(pop.style, { position: 'fixed', left: `${left}px`, top: `${top}px`, transformOrigin: '0 0' });
     pop.setAttribute('data-gp-side', down ? 'bottom' : 'top');
   };
 
+  /**
+   * Arrow popover (opts.arrow): the panel sits NEXT to the button — below
+   * it, or above when only that fits — with an arrow (part of its glass
+   * outline) pointing at the button's middle. F is the arrow's own little
+   * box, so the panel grows out of the arrow's tip.
+   */
+  let lastPath = '';
+  const placeArrow = () => {
+    const B = anchorBox();
+    // (The arrow's 12px goes on the side facing the button — glass.css. Put
+    // it on one side before measuring: the height is the same on either.)
+    if (!pop.hasAttribute('data-gp-side')) pop.setAttribute('data-gp-side', 'bottom');
+    const { w, h } = measure(pop);
+    const vw = window.innerWidth;
+    const band = viewBand(anchor); // between marked bars (tab bar, header)
+    const pl = opts.placement || 'auto';
+    const fitsBelow = B.bottom + ARROW_GAP + h <= band.bottom;
+    const fitsAbove = B.top - ARROW_GAP - h >= band.top;
+    const down = pl === 'bottom' || (pl !== 'top' && (fitsBelow || !fitsAbove));
+    const align = opts.align || 'center';
+    const mid = B.left + B.width / 2;
+    let left = align === 'start' ? B.left : align === 'end' ? B.right - w : mid - w / 2;
+    left = clamp(left, EDGE, Math.max(EDGE, vw - w - EDGE));
+    const top = clamp(down ? B.bottom + ARROW_GAP : B.top - ARROW_GAP - h, band.top, Math.max(band.top, band.bottom - h));
+    T = { left, top, width: w || 1, height: h || 1 };
+    // The arrow points at the button's middle, kept clear of the corners.
+    const ax = clamp(mid - left, ARROW_R + ARROW_W / 2, Math.max(ARROW_R + ARROW_W / 2, w - ARROW_R - ARROW_W / 2));
+    F = { left: left + ax - ARROW_W / 2, top: down ? top : top + h - ARROW_H, width: ARROW_W, height: ARROW_H };
+    Object.assign(pop.style, { position: 'fixed', left: `${left}px`, top: `${top}px`, transformOrigin: '0 0' });
+    pop.setAttribute('data-gp-side', down ? 'bottom' : 'top');
+    pop.style.setProperty('--gp-arrow-x', `${ax.toFixed(1)}px`); // (the CSS-glass arrow's middle)
+    // The outline: the panel's rounded body + the arrow, in the panel's px.
+    const d = arrowPath(w, h, ax, down);
+    if (d !== lastPath) {
+      lastPath = d;
+      arrowShape = { path: d, viewBox: `0 0 ${w} ${h}`, fit: 'fill' };
+      // (No clip-path on the panel: it would cut off the CSS glass's blur —
+      // a clipped parent is a "backdrop root", so the frost saw nothing.
+      // The CSS glass is already masked to this outline — sdfShape.js.)
+      if (glass) setGlass = propSetter(glass, fixedOf());
+    }
+  };
+
   // --- The button steps aside while the panel stands in for it ------------------------------
   let paused = false;
   const pauseAnchor = (on) => {
+    if (arrow) return; // (an arrow popover doesn't cover its button)
     if (on === paused) return;
     paused = on;
     const id = Number(anchor.dataset.glassId);
@@ -456,7 +601,8 @@ export function createPopover(anchor, pop, opts = {}) {
         backHome(); // (closed before it ever showed)
         return;
       }
-      F = anchorBox(); // (land where the button is now)
+      if (arrow) place(); // (shrink back into the arrow, where it is now)
+      else F = anchorBox(); // (land where the button is now)
       goal = 0;
       loop.kick();
     },
@@ -486,6 +632,8 @@ export function createPopover(anchor, pop, opts = {}) {
       backHome();
       if (opts.bindAnchor !== false) anchor.removeEventListener('click', toggle);
       pop.removeAttribute('data-gp-popover');
+      pop.removeAttribute('data-gp-arrow');
+      pop.querySelectorAll(':scope > [data-gp-arrow-tip]').forEach((t) => t.remove());
       anchor.removeAttribute('aria-expanded');
     },
   };
@@ -504,7 +652,8 @@ const ITEM_SEL = '[role="menuitem"], [role="menuitemradio"], [role="menuitemchec
  * @param {HTMLElement} menu
  * @param {{ onSelect?: (index: number, item: HTMLElement) => void, selected?: number,
  *           group?: string, props?: object, placement?: string, align?: string,
- *           onOpenChange?: (open: boolean) => void }} [opts]
+ *           arrow?: boolean, onOpenChange?: (open: boolean) => void }} [opts]
+ *   arrow  the iPhone's arrow popover (see createPopover) — passed through.
  */
 export function createMenu(anchor, menu, opts = {}) {
   let onSelect = opts.onSelect;
@@ -783,7 +932,7 @@ export function createTooltip(anchor, opts = {}) {
   const cur = { s: 0, v: 0 };
   const place = () => {
     const { w, h } = measure(tip);
-    const p = placeBox(anchor.getBoundingClientRect(), w, h, { placement: opts.placement === 'bottom' ? 'bottom' : 'top', align: 'center', offset: 8 });
+    const p = placeBox(anchor.getBoundingClientRect(), w, h, { placement: opts.placement === 'bottom' ? 'bottom' : 'top', align: 'center', offset: 8, except: anchor });
     // (if "top" doesn't fit, placeBox clamps it — flip instead)
     const r = anchor.getBoundingClientRect();
     const flip = opts.placement !== 'bottom' && r.top - 8 - h < EDGE;

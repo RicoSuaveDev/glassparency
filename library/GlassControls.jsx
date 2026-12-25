@@ -426,21 +426,53 @@ export function GlassPopover({ label, children, triggerGroup = 'button', trigger
 
 /**
  * Liquid Glass menu: children are the items (<button role="menuitem">…).
- * @param {{ label: React.ReactNode, children: React.ReactNode, onSelect?: (index: number, item: HTMLElement) => void } & object} props
+ *   arrow         the iPhone's arrow popover: opens next to the button with an
+ *                 arrow pointing at it (overlays.js createPopover opts.arrow).
+ *                 Other children (a heading, a line of text) show as they are.
+ *   triggerGroup  false = a plain <button> (triggerClassName / triggerStyle)
+ *                 instead of a glass one.
+ * @param {{ label: React.ReactNode, children: React.ReactNode, onSelect?: (index: number, item: HTMLElement) => void,
+ *           arrow?: boolean, triggerGroup?: string|false, triggerStyle?: object, triggerDisabled?: boolean } & object} props
  */
-export function GlassMenu({ label, children, onSelect, triggerGroup = 'button', triggerClassName, triggerGlass, className, group, glassProps, placement, align, onOpenChange, 'aria-label': ariaLabel, ...rest }) {
+export function GlassMenu({
+  label,
+  children,
+  onSelect,
+  triggerGroup = 'button',
+  triggerClassName,
+  triggerStyle,
+  triggerDisabled,
+  triggerGlass,
+  className,
+  group,
+  glassProps,
+  placement,
+  align,
+  arrow = false,
+  onOpenChange,
+  'aria-label': ariaLabel,
+  ...rest
+}) {
   const cb = useRef({ onSelect, onOpenChange });
   cb.current = { onSelect, onOpenChange };
   const { anchor, panel, host } = useOverlayPair(
     createMenu,
-    { group, props: glassProps, placement, align, onSelect: (i, it) => cb.current.onSelect?.(i, it), onOpenChange: (o) => cb.current.onOpenChange?.(o) },
-    [group, glassProps, placement, align]
+    { group, props: glassProps, placement, align, arrow, onSelect: (i, it) => cb.current.onSelect?.(i, it), onOpenChange: (o) => cb.current.onOpenChange?.(o) },
+    [group, glassProps, placement, align, arrow]
   );
   return (
     <span data-gp-anchor-wrap="" {...rest}>
-      <Glass ref={anchor} as="button" type="button" group={triggerGroup} glass={triggerGlass} className={triggerClassName} aria-label={ariaLabel}>
-        {label}
-      </Glass>
+      {/* triggerGroup={false}: a plain button (the page's own look, e.g. a
+          solid coloured action button) instead of a glass one. */}
+      {triggerGroup === false ? (
+        <button ref={anchor} type="button" className={triggerClassName} style={triggerStyle} disabled={triggerDisabled} aria-label={ariaLabel}>
+          {label}
+        </button>
+      ) : (
+        <Glass ref={anchor} as="button" type="button" group={triggerGroup} glass={triggerGlass} className={triggerClassName} style={triggerStyle} disabled={triggerDisabled} aria-label={ariaLabel}>
+          {label}
+        </Glass>
+      )}
       {inHost(
         host,
         <div ref={panel} role="menu" className={className}>

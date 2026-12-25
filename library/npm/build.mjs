@@ -84,9 +84,18 @@ const README_NAME = 'glassparency'; // the package name README.md is written wit
 const ADAPTERS = join(GLASS_DIR, 'adapters'); // the framework wrappers (Vue, Svelte, Tailwind)
 // The library entries besides index: subpath → source (dist/<subpath>.js / .cjs).
 // Each is a "glassparency/<subpath>" export in package.template.json.
+// GLASSPARENCY 2.0: the package is built from v2/ (V2 below); the 1.5 files at the top of
+// this folder are only what 2.0 still shares with them (and what the build imports from them).
+const V2 = join(GLASS_DIR, 'v2');
+const LIB_ENTRY = join(V2, 'index.js'); // the main entry ("glassparency")
+// The plain-JS API: 2.0's (v2/standalone.js). Everything that imports ../standalone (the Vue /
+// Svelte / Tailwind adapters, npm/standalone-entry.js for the one-file script) is pointed at it
+// by the standalone2 plugin in buildAll, so those wrappers ship on the 2.0 engine unchanged.
+const STANDALONE_15 = join(GLASS_DIR, 'standalone.js');
+const STANDALONE_20 = join(V2, 'standalone.js');
 const ENTRIES = {
-  devtools: join(GLASS_DIR, 'devtools.js'), // tuning + debugging
-  vanilla: join(GLASS_DIR, 'standalone.js'), // the plain-JS API (window.Glassparency as a module)
+  devtools: join(V2, 'devtools.js'), // tuning + debugging (2.0)
+  vanilla: STANDALONE_20, // the plain-JS API (window.Glassparency as a module)
   vue: join(ADAPTERS, 'vue.js'),
   'svelte/actions': join(ADAPTERS, 'svelte/actions.js'), // (svelte/index.js + the .svelte files are copied)
   tailwind: join(ADAPTERS, 'tailwind.js'),
@@ -98,6 +107,8 @@ const ENTRY_TYPES = ['devtools', 'vanilla', 'vue', 'tailwind'];
 const APP_ONLY_GLOBALS = ['root', 'background'];
 
 // --- Small helpers ----------------------------------------------------------------------
+/** An entry's types use 1.5's names: point their imports of the main types at index15 (dist/index.d.ts is 2.0's). */
+const to15 = (dts) => dts.replace(/from '(\.{1,2})\/index(\.js)?'/g, (_m, dir, js) => `from '${dir}/index15${js || ''}'`);
 const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'));
 const writeJson = (p, v) => writeFileSync(p, `${JSON.stringify(v, null, 2)}\n`);
 const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
@@ -186,7 +197,18 @@ async function buildAll() {
       return null;
     },
   };
-  // Everything a site already has (React, three.js…) or installs with the
+  // 2.0: imports of the 1.5 plain-JS API (../standalone from the adapters and the script
+  // entry) get 2.0's instead.
+  const standalone2 = {
+    name: 'glassparency-standalone-2',
+    enforce: 'pre',
+    async resolveId(source, importer, options) {
+      if (!importer || !/(^|\/)standalone(\.js)?$/.test(source)) return null;
+      const r = await this.resolve(source, importer, { ...options, skipSelf: true });
+      return r && r.id.split('?')[0] === STANDALONE_15 ? STANDALONE_20 : null;
+    },
+  };
+  // Everything a site already has (React…) or installs with the
   // package stays an import — never bundled twice.
   const deps = [...Object.keys(template.peerDependencies), ...Object.keys(template.dependencies)];
   const external = (id) => deps.some((d) => id === d || id.startsWith(`${d}/`)) || id === 'react/jsx-runtime';
@@ -194,7 +216,7 @@ async function buildAll() {
     configFile: false,
     root: GLASS_DIR,
     logLevel: 'warn',
-    plugins: [presetPlugin, react()],
+    plugins: [presetPlugin, standalone2, react()],
     define: { __LIQUID_GLASS_VERSION__: JSON.stringify(version) },
   };
 
@@ -217,7 +239,7 @@ async function buildAll() {
         sourcemap: true,
         lib: {
           // (index + the subpath entries: devtools, vanilla, vue, svelte/actions, tailwind — see ENTRIES)
-          entry: { index: join(GLASS_DIR, 'index.js'), ...ENTRIES },
+          entry: { index: LIB_ENTRY, ...ENTRIES },
           formats: [format],
           fileName: (_f, name) => `${name}.${ext}`,
         },
@@ -248,7 +270,7 @@ async function buildAll() {
   }
 
   // 2. The one-file script for any site (everything bundled).
-  console.log('• compiling the standalone script (React + three.js inside)…');
+  console.log('• compiling the standalone script (React inside)…');
   await build({
     ...common,
     define: { ...common.define, 'process.env.NODE_ENV': '"production"' },
@@ -290,15 +312,22 @@ async function buildAll() {
   // Types: the group names are generated from the built-in config (GlassGroups
   // — autocomplete for group="…"; apps extend the interface with their own).
   const groupNames = Object.keys(presets.groups || {}).sort();
+  // Types: 2.0's (v2/index.d.ts) are the package's; they take 1.5's types (the 1.5 API it
+  // keeps) from npm/index.d.ts, shipped next to them as index15.d.ts.
   const types = readFileSync(join(NPM_DIR, 'index.d.ts'), 'utf8');
   if (!types.includes('/*@@GLASS_GROUPS@@*/')) fail('index.d.ts lost its /*@@GLASS_GROUPS@@*/ placeholder');
   const typesOut = types.replace('/*@@GLASS_GROUPS@@*/', groupNames.map((g) => `  ${JSON.stringify(g)}: true;`).join('\n'));
-  writeFileSync(join(dist, 'index.d.ts'), typesOut);
-  writeFileSync(join(dist, 'index.d.cts'), typesOut);
+  writeFileSync(join(dist, 'index15.d.ts'), typesOut);
+  writeFileSync(join(dist, 'index15.d.cts'), typesOut);
+  const types2 = readFileSync(join(V2, 'index.d.ts'), 'utf8');
+  if (!types2.includes("'../npm/index'")) fail("v2/index.d.ts no longer imports 1.5's types from '../npm/index' (the build rewrites that path)");
+  writeFileSync(join(dist, 'index.d.ts'), types2.replaceAll("'../npm/index'", "'./index15'"));
+  writeFileSync(join(dist, 'index.d.cts'), types2.replaceAll("'../npm/index'", "'./index15.cjs'").replaceAll("'./index15'", "'./index15.cjs'"));
   for (const name of ENTRY_TYPES) {
-    cpSync(join(NPM_DIR, `${name}.d.ts`), join(dist, `${name}.d.ts`));
+    // (their types use 1.5's names, which ship as index15.d.ts: dist/index.d.ts is 2.0's)
+    writeFileSync(join(dist, `${name}.d.ts`), to15(readFileSync(join(NPM_DIR, `${name}.d.ts`), 'utf8')));
     // (CommonJS types: the Tailwind plugin IS module.exports there)
-    const dts = readFileSync(join(NPM_DIR, `${name}.d.ts`), 'utf8');
+    const dts = to15(readFileSync(join(NPM_DIR, `${name}.d.ts`), 'utf8'));
     writeFileSync(join(dist, `${name}.d.cts`), name === 'tailwind' ? dts.replace('export default glassparency;', 'export = glassparency;') : dts);
   }
   // Svelte: the components ship as .svelte source (+ index.js, which
@@ -306,13 +335,16 @@ async function buildAll() {
   for (const f of readdirSync(join(ADAPTERS, 'svelte'))) {
     if (f.endsWith('.svelte') || f === 'index.js') cpSync(join(ADAPTERS, 'svelte', f), join(dist, 'svelte', f));
   }
-  cpSync(join(NPM_DIR, 'svelte.d.ts'), join(dist, 'svelte', 'index.d.ts'));
+  writeFileSync(join(dist, 'svelte', 'index.d.ts'), to15(readFileSync(join(NPM_DIR, 'svelte.d.ts'), 'utf8')));
   // Every setting in the schema must be typed (GlassProps) — else it was added to config.js and forgotten here.
   const untyped = Object.keys(readSchemaKeys()).filter((k) => !new RegExp(`\\n\\s+${k}\\??:`).test(types));
   if (untyped.length) fail(`index.d.ts GlassProps is missing: ${untyped.join(', ')}`);
   console.log(`✔ types written (${groupNames.length} group names)`);
-  cpSync(join(GLASS_DIR, 'glass.css'), join(dist, 'glass.css'));
-  writeJson(join(dist, 'glass.config.json'), presets);
+  // 2.0's stylesheet (what its GlassProvider injects) and its built-in config (Apple's defaults)
+  cpSync(join(V2, 'legacy', 'glass.css'), join(dist, 'glass.css'));
+  writeJson(join(dist, 'glass.config.json'), readJson(join(V2, 'glass.config.json')));
+  // The 2.0 engine is based on bilalgursen/liquid-glass (MIT): its licence ships with it.
+  cpSync(join(V2, 'engine', 'LICENSE'), join(out, 'LICENSE-liquid-glass'));
 
   checkOutput(dist);
   smokeTest(out, pkg);
@@ -339,7 +371,7 @@ function prepareOut(out) {
     }
     // Only what a build creates — anything else the user put there stays.
     // (the marker stays: a build that fails half-way must not lock the folder)
-    for (const f of ['dist', 'media', 'package.json', 'README.md', 'CHANGELOG.md', 'LICENSE']) rmSync(join(out, f), { recursive: true, force: true });
+    for (const f of ['dist', 'media', 'package.json', 'README.md', 'CHANGELOG.md', 'LICENSE', 'LICENSE-liquid-glass']) rmSync(join(out, f), { recursive: true, force: true });
   }
   mkdirSync(out, { recursive: true });
   writeFileSync(join(out, MARKER), `Built by build.mjs — ${new Date().toISOString()} (marks this folder as a build output; not published)\n`);
@@ -358,17 +390,26 @@ function packageConfig() {
 function checkOutput(dist) {
   const files = readdirSync(dist, { recursive: true }).filter((f) => /\.(c?js|map|ts|css|json)$/.test(f));
   const bad = [];
+  // The private Apple reference app (client/src/glass/reference/) must never
+  // ship: no file from it, and no file whose path or source map points at it.
+  for (const f of readdirSync(dist, { recursive: true })) {
+    if (/(^|[\\/])reference([\\/]|$)/.test(f)) bad.push(`${f}: private reference-app file in the package`);
+  }
   for (const f of files) {
     const code = readFileSync(join(dist, f), 'utf8');
+    if (/glass\/reference\//.test(code)) bad.push(`${f}: points at the private reference app`);
     // (real imports only — comments may mention DashboardPro files)
     if (/(?:from\s*|import\(\s*|require\(\s*)['"][^'"]*\/(components|pages|context|theme)\//.test(code)) bad.push(`${f}: imports a DashboardPro file`);
     if (/import\.meta\.hot\.accept/.test(code)) bad.push(`${f}: contains dev-only hot-reload code`);
     if (/DashboardPro|DenPro/i.test(code)) bad.push(`${f}: mentions DashboardPro / DenPro`);
+    // 2.0 draws with its own engine: no three.js / react-three-fiber / drei / maath may come back
+    if (/(?:from\s*|import\(\s*|require\(\s*)['"](three|@react-three\/[\w-]+|maath)(\/[^'"]*)?['"]/.test(code)) bad.push(`${f}: imports three.js / react-three / maath (2.0 doesn't use them)`);
   }
   const needed = [
     'index.js', 'index.cjs', 'glassparency.standalone.js',
     ...Object.keys(ENTRIES).flatMap((e) => [`${e}.js`, `${e}.cjs`]),
     ...ENTRY_TYPES.flatMap((e) => [`${e}.d.ts`, `${e}.d.cts`]),
+    'index.d.ts', 'index15.d.ts',
     'svelte/index.js', 'svelte/index.d.ts', 'svelte/GlassSwitch.svelte',
   ];
   for (const need of needed) if (!files.includes(need) && !existsSync(join(dist, need))) bad.push(`missing dist/${need}`);
@@ -433,27 +474,28 @@ function smokeTest(out, pkg) {
     writeFileSync(join(tmp, 'dev.mjs'), `import * as d from ${JSON.stringify(`${pkg.name}/devtools`)};\n${devCheck}\nconsole.log('devtools ESM ok');`);
     writeFileSync(join(tmp, 'dev.cjs'), `const d = require(${JSON.stringify(`${pkg.name}/devtools`)});\n${devCheck}\nconsole.log('devtools CJS ok');`);
     const files = ['esm.mjs', 'cjs.cjs', 'dev.mjs', 'dev.cjs'];
-    // Looks: applyGlassLook changes what resolveGlass gives (no browser needed).
+    // Looks (2.0): applyGlassLook sets the material of 2.0's glass (resolveGlass('glass')):
+    // clear = .clear, frosted = .regular, tinted = .regular tinted the look colour, smoke =
+    // .regular tinted dark grey; null resets. 1.5's per-element looks (look / lookColor props,
+    // resolveGlass15) still work as in 1.5.3. (No browser needed.)
     writeFileSync(
       join(tmp, 'looks.mjs'),
       `import * as m from ${JSON.stringify(pkg.name)};
-      const plain = m.resolveGlass('card');
       const want = ['clear', 'frosted', 'tinted', 'smoke'];
       if (JSON.stringify(m.GLASS_LOOKS) !== JSON.stringify(want)) { console.error('GLASS_LOOKS: ' + m.GLASS_LOOKS); process.exit(1); }
-      const seen = new Set([JSON.stringify(plain)]);
+      const mat = () => { const r = m.resolveGlass('glass'); return JSON.stringify({ variant: r.variant, tint: r.tint ?? null }); };
+      const plain = mat();
+      const expect = { clear: { variant: 'clear', tint: null }, frosted: { variant: 'regular', tint: null }, tinted: { variant: 'regular', tint: '#0088ff' }, smoke: { variant: 'regular', tint: 'rgb(44,44,46)' } };
       for (const name of want) {
         m.applyGlassLook(name);
-        const r = m.resolveGlass('card');
-        if (m.getGlassLook()?.name !== name || seen.has(JSON.stringify(r))) { console.error('look ' + name + ' did not change the card'); process.exit(1); }
-        seen.add(JSON.stringify(r));
-        // per-element "none" = no look; knobs (solid) never change
-        if (JSON.stringify(m.resolveGlass('card', { look: 'none' })) !== JSON.stringify(plain)) { console.error('look "none" did not opt out'); process.exit(1); }
-        if (JSON.stringify(m.resolveGlass('switchKnob')) !== JSON.stringify(m.resolveGlass('switchKnob', { look: 'none' }))) { console.error(name + ' changed a solid knob'); process.exit(1); }
+        if (m.getGlassLook()?.name !== name || mat() !== JSON.stringify(expect[name])) { console.error('look ' + name + ' gave ' + mat()); process.exit(1); }
       }
       m.applyGlassLook(null);
-      if (JSON.stringify(m.resolveGlass('card')) !== JSON.stringify(plain) || m.getGlassLook() !== null) { console.error('applyGlassLook(null) did not reset'); process.exit(1); }
-      if (m.resolveGlass('card', { look: 'tinted', lookColor: '#ff2d55' }).tint.from !== '#ff2d55') { console.error('lookColor ignored'); process.exit(1); }
-      console.log('looks ok (clear, frosted, tinted, smoke all differ; none / solid parts / reset / lookColor)');`
+      if (mat() !== plain || m.getGlassLook() !== null) { console.error('applyGlassLook(null) did not reset'); process.exit(1); }
+      const card = JSON.stringify(m.resolveGlass15('card'));
+      if (JSON.stringify(m.resolveGlass15('card', { look: 'none' })) !== card) { console.error('look "none" did not opt out'); process.exit(1); }
+      if (m.resolveGlass15('card', { look: 'tinted', lookColor: '#ff2d55' }).tint.from !== '#ff2d55') { console.error('lookColor ignored'); process.exit(1); }
+      console.log('looks ok (2.0 materials for clear, frosted, tinted, smoke; reset; 1.5 per-element look / lookColor)');`
     );
     files.push('looks.mjs');
     // The plain-JS API (vanilla), both formats: loads with no document; start() is a no-op there.

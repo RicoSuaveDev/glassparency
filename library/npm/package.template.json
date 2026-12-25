@@ -9,8 +9,6 @@
     "glassmorphism",
     "refraction",
     "webgl",
-    "three",
-    "react-three-fiber",
     "react",
     "ui",
     "apple",
@@ -119,13 +117,10 @@
     "./dist/glassparency.standalone.js"
   ],
   "peerDependencies": {
-    "@react-three/drei": ">=10.7.0 <10.8.0",
-    "@react-three/fiber": "^9.0.0",
     "react": ">=19 <19.4",
     "react-dom": ">=19 <19.4",
     "svelte": ">=5.0.0",
     "tailwindcss": ">=3.4.0",
-    "three": ">=0.159.0",
     "vue": ">=3.3.0"
   },
   "peerDependenciesMeta": {
@@ -140,8 +135,7 @@
     }
   },
   "dependencies": {
-    "@zumer/snapdom": "3.2.0",
-    "maath": "^0.10.8"
+    "@zumer/snapdom": "3.2.0"
   },
   "publishConfig": {
     "access": "public"

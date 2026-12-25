@@ -872,6 +872,19 @@ html[data-glass='on'] [data-glass-active][data-glass-icon-size] svg {
   background: color-mix(in srgb, Canvas 86%, transparent);
   color: inherit;
 }
+/* Arrow popover (createPopover opts.arrow): the arrow takes 12px on the side
+   facing the button (data-gp-side "bottom" = below the button → arrow on top).
+   The outline (rounded body + arrow) is a clip-path / custom glass shape, so
+   the box itself has no corners of its own. */
+:where([data-gp-popover][data-gp-arrow]) {
+  border-radius: 0;
+}
+:where([data-gp-popover][data-gp-arrow][data-gp-side='bottom']) {
+  padding-top: calc(14px + 12px);
+}
+:where([data-gp-popover][data-gp-arrow][data-gp-side='top']) {
+  padding-bottom: calc(14px + 12px);
+}
 :where([data-gp-popover])[hidden] {
   display: none !important; /* (a site's display: flex on the panel must not show it) */
 }
@@ -908,6 +921,13 @@ html[data-glass='on'] [data-glass-active][data-glass-icon-size] svg {
 }
 :where([data-gp-menu]) > :where(*):is(:focus, :focus-visible) {
   outline: none;
+}
+/* An arrow MENU: the menu's own 6px padding + the arrow's 12px. */
+:where([data-gp-menu][data-gp-arrow][data-gp-side='bottom']) {
+  padding-top: calc(6px + 12px);
+}
+:where([data-gp-menu][data-gp-arrow][data-gp-side='top']) {
+  padding-bottom: calc(6px + 12px);
 }
 /* The sliding highlight under the hovered / arrowed item. */
 :where([data-gp-menu-hl]) {
@@ -1295,4 +1315,83 @@ html[data-glass-canvas] body {
   border-radius: 0;
   -webkit-mask: var(--glass-shape-mask, none) center / 100% 100% no-repeat;
   mask: var(--glass-shape-mask, none) center / 100% 100% no-repeat;
+}
+
+/* =============================================================================
+ * Arrow popover in CSS glass (overlays.js createPopover opts.arrow, 2026-12-10)
+ * CSS glass can't light a custom outline (above: custom shapes are only the
+ * flat frosted pane), so an arrow popover's BODY keeps every CSS-glass layer
+ * — rim, glint, fold, spec: the look of all the other glass — as a normal
+ * rounded rectangle off the arrow's 12px strip, and the arrow is a small
+ * frosted triangle of its own ([data-gp-arrow-tip]). WebGL draws the one
+ * custom outline instead, so there the triangle is hidden.
+ * ========================================================================== */
+:root [data-gp-popover][data-gp-arrow][data-glass-shape] > [data-gp-css] > [data-gp-css-layer]:not([data-gp-css-layer='pane'], [hidden]) {
+  display: block !important;
+}
+:root [data-gp-popover][data-gp-arrow][data-glass-shape] > [data-gp-css] > [data-gp-css-layer='pane'] {
+  border-radius: inherit;
+  -webkit-mask: none;
+  mask: none;
+}
+/* The layers' box: the body only (inline style says inset 0). */
+:root [data-gp-popover][data-gp-arrow] > [data-gp-css] {
+  border-radius: 22px !important;
+}
+:root [data-gp-popover][data-gp-arrow][data-gp-side='bottom'] > [data-gp-css] {
+  top: 12px !important;
+}
+:root [data-gp-popover][data-gp-arrow][data-gp-side='top'] > [data-gp-css] {
+  bottom: 12px !important;
+}
+/* The arrow: 28 × 12, rounded tip, the pane's own frost + tint. */
+[data-gp-arrow-tip] {
+  display: none;
+  position: absolute;
+  left: calc(var(--gp-arrow-x, 50%) - 14px);
+  width: 28px;
+  height: 12px;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--gp-css-tint, color-mix(in srgb, Canvas 86%, transparent));
+  -webkit-backdrop-filter: blur(var(--gp-css-blur, 0px)) saturate(var(--gp-css-sat, 1)) brightness(var(--gp-css-bright, 1));
+  backdrop-filter: blur(var(--gp-css-blur, 0px)) saturate(var(--gp-css-sat, 1)) brightness(var(--gp-css-bright, 1));
+}
+:root [data-gp-popover][data-gp-arrow]:not([data-glass-drawn], [data-glass-live]) > [data-gp-arrow-tip] {
+  display: block;
+}
+[data-gp-side='bottom'] > [data-gp-arrow-tip] {
+  top: 0;
+  clip-path: path('M0 12.5 Q9 12.5 11 2.4 Q14 -0.6 17 2.4 Q19 12.5 28 12.5 Z');
+}
+[data-gp-side='top'] > [data-gp-arrow-tip] {
+  bottom: 0;
+  clip-path: path('M0 -0.5 Q9 -0.5 11 9.6 Q14 12.6 17 9.6 Q19 -0.5 28 -0.5 Z');
+}
+/* The arrow's edge (CSS glass): the rim layer's brightening backdrop filter
+   + its light, as a 1.5px-bigger triangle drawn under the frosted one — the
+   same outline the CSS glass draws round the body, so the arrow reads as
+   part of the panel instead of melting into the card behind it. (A sibling,
+   not a child: a clipped parent would be a backdrop root and filter nothing.) */
+[data-gp-arrow-tip='rim'] {
+  left: calc(var(--gp-arrow-x, 50%) - 15.5px);
+  width: 31px;
+  height: 13.5px;
+  background: var(--gp-arrow-rim-color, rgb(255 255 255 / 0.22));
+  -webkit-backdrop-filter: brightness(var(--gp-css-glint-exp, 1.35)) saturate(var(--gp-css-glint-sat, 3.1));
+  backdrop-filter: brightness(var(--gp-css-glint-exp, 1.35)) saturate(var(--gp-css-glint-sat, 3.1));
+}
+/* Light theme: white glass on a white card — there the glass is outlined by
+   its soft shadow, so the arrow's rim takes that faint shadow tone. */
+:root[data-theme='light'] [data-gp-arrow-tip='rim'] {
+  --gp-arrow-rim-color: rgb(0 0 0 / 0.1);
+}
+[data-gp-side='bottom'] > [data-gp-arrow-tip='rim'] {
+  top: -1.5px;
+  clip-path: path('M0 14 Q10 14 12.2 2.6 Q15.5 -0.9 18.8 2.6 Q21 14 31 14 Z');
+}
+[data-gp-side='top'] > [data-gp-arrow-tip='rim'] {
+  top: auto;
+  bottom: -1.5px;
+  clip-path: path('M0 -0.5 Q10 -0.5 12.2 10.9 Q15.5 14.4 18.8 10.9 Q21 -0.5 31 -0.5 Z');
 }

@@ -616,8 +616,14 @@ export type GlassPopoverProps = GlassOverlayTriggerProps & {
 /** Liquid Glass popover: a glass button whose panel grows out of it. Escape or a press outside closes it. */
 export declare function GlassPopover(props: GlassPopoverProps): JSX.Element;
 
-export type GlassMenuProps = GlassOverlayTriggerProps & {
+export type GlassMenuProps = Omit<GlassOverlayTriggerProps, 'triggerGroup'> & {
   label: ReactNode;
+  /** The iPhone's arrow popover (see PopoverOpts.arrow). Non-item children (a heading, a line of text) show as they are. */
+  arrow?: boolean;
+  /** Glass group of the trigger button (default "button"); false = a plain <button>. */
+  triggerGroup?: GlassGroupName | false;
+  triggerStyle?: CSSProperties;
+  triggerDisabled?: boolean;
   /** The items: <button role="menuitem">…</button> (data-gp-keep-open: picking it doesn't close the menu). */
   children?: ReactNode;
   onSelect?: (index: number, item: HTMLElement) => void;
@@ -722,6 +728,12 @@ type PopoverOpts = {
   focus?: 'first' | 'panel' | 'none';
   /** false: clicks on the button don't toggle it (call open() / close() yourself). */
   bindAnchor?: boolean;
+  /**
+   * The iPhone's arrow popover: opens next to the button (below it, or above when only that fits)
+   * with an arrow pointing at it, growing out of the arrow's tip. The arrow is part of the glass
+   * outline. Centred on the button unless `align` is set.
+   */
+  arrow?: boolean;
 };
 type MenuOpts = PopoverOpts & { onSelect?: (index: number, item: HTMLElement) => void; selected?: number };
 type SelectOpts = PopoverOpts & { value?: string | number; onChange?: (value: string, index: number) => void };

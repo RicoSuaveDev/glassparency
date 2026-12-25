@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- New: arrow popovers, like the iPhone's — `arrow: true` on createPopover / createMenu, or `<GlassMenu arrow>`. The panel opens next to its button (below it, or above when only that fits) with an arrow pointing at the button, and grows out of the arrow's tip. The arrow is part of the glass outline (rim, light and refraction follow it); CSS glass is masked to the same shape.
+- New: `<GlassMenu triggerGroup={false}>` uses a plain button as the trigger (keeps a solid action button's own look), with triggerStyle / triggerDisabled.
+
 ## 1.5.3 — 2026-11-24
 
 - New: glassMorph(from, to, { replaceFrom: true }) — the target REPLACES `from`, like a popover: the button's own glass grows into the panel, the button stays hidden while the panel is open, and it comes back once the panel has melted back into it. One piece of glass the whole time, never a button and a panel side by side. Works with useGlassMorph too (and in the CSS fallback). keepFrom is now in the TypeScript types as well.
