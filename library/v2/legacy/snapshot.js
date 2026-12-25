@@ -107,12 +107,24 @@ export function reserveSnapshotArea(key, rect) {
   scheduleSnapshot(0);
 }
 
-/** Does the current picture cover rect (window px) at today's scroll? */
+/**
+ * Does the current picture cover rect (window px) at today's scroll? Only the part of rect a
+ * picture CAN hold counts: within the page (top / bottom) and the window's width — captureRect
+ * never goes past those. (2026-12-25: a nav fixed 18 px from the top reserves its box ± 24 px,
+ * i.e. 6 px above the page; no picture can cover that, so every redraw of the nav asked for a
+ * new ~120 ms picture, again and again: the whole hero stuttered and a dragged lens jumped.)
+ */
 function pictureCoversRect(r) {
   if (!snapshot.canvas) return false;
   const x = snapshot.x - (window.scrollX - snapshot.scrollX);
   const y = snapshot.y - (window.scrollY - snapshot.scrollY);
-  return x <= r.left && y <= r.top && x + snapshot.w >= r.right && y + snapshot.h >= r.bottom;
+  const doc = document.documentElement;
+  const left = Math.max(r.left, 0);
+  const right = Math.min(r.right, window.innerWidth);
+  const top = Math.max(r.top, -window.scrollY);
+  const bottom = Math.min(r.bottom, Math.max(doc.scrollHeight, doc.clientHeight) - window.scrollY);
+  if (right <= left || bottom <= top) return true; // (nothing of it on the page: nothing to cover)
+  return x <= left && y <= top && x + snapshot.w >= right && y + snapshot.h >= bottom;
 }
 
 /**
