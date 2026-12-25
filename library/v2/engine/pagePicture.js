@@ -256,7 +256,8 @@ export function drawBehind(ctx, box, grade = null, opts = {}) {
   // box is left out of what it draws, so it shows what is behind it, as unmarked glass does.
   // Other glass still sees it. (opts.self = the glass element; unmarked glass: no change.)
   const self = opts.self;
-  if (self && self.matches?.('[data-glass-in-picture]')) {
+  // (marked itself or on an ancestor, as snapshot.js leftOut reads it)
+  if (self && self.closest?.('[data-glass-in-picture]')) {
     const r = self.getBoundingClientRect();
     const rad = Math.min(r.height / 2, r.width / 2, parseFloat(getComputedStyle(self).borderTopLeftRadius) || 0);
     ctx.save();

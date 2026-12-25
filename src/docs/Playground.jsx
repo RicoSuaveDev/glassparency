@@ -115,7 +115,8 @@ export function Stage({ children, className = '', dim = 0 }) {
           </button>
         ))}
       </div>
-      <div className="docStageBody">{children}</div>
+      {/* data-glass-in-picture: the controls stay in the page picture, so the nav bar refracts them */}
+      <div className="docStageBody" data-glass-in-picture="">{children}</div>
     </div>
   );
 }

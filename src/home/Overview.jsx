@@ -51,7 +51,8 @@ function Tile({ page, text, size, values }) {
           <div className="docBackdropImg" data-glass-ignore="" data-glass-backdrop="" style={{ backgroundImage: `url("${BACKDROPS.lake.url}")` }} />
         </div>
         {page.dim > 0 && <div className="docDim" aria-hidden="true" style={{ background: `rgba(0,0,0,${page.dim})` }} />}
-        <div className="docStageBody ovStageBody">{Demo ? <Demo v={{ ...startValues(page), ...values }} /> : null}</div>
+        {/* data-glass-in-picture: the controls stay in the page picture, so the nav bar refracts them */}
+        <div className="docStageBody ovStageBody" data-glass-in-picture="">{Demo ? <Demo v={{ ...startValues(page), ...values }} /> : null}</div>
       </div>
       <div className="ovText">
         <h3>{page.title}</h3>
