@@ -2,13 +2,12 @@
  * =============================================================================
  * src/docs/pages.js — Every playground page, in sidebar order
  * =============================================================================
- * The 1.5.1 controls (controls.jsx) followed by the 1.5.2 features and the
- * framework setup page (controls152.jsx). Docs.jsx (sidebar) and
- * Playground.jsx (the page) read this list, never the two files directly.
+ * Glassparency 2.0's controls (controls20.jsx). Docs.jsx (sidebar), Playground.jsx
+ * (the page) and the home page's tiles read this list, never the file directly.
+ * (controls.jsx / controls152.jsx are the 1.5 pages, no longer listed.)
  * =============================================================================
  */
-import { CONTROLS, SECTIONS as CONTROL_SECTIONS } from './controls';
-import { CONTROLS_152, SECTION_152, SECTION_SETUP } from './controls152';
+import { CONTROLS_20, SECTIONS_20 } from './controls20';
 
-export const PAGES = [...CONTROLS, ...CONTROLS_152];
-export const SECTIONS = [...CONTROL_SECTIONS, SECTION_152, SECTION_SETUP];
+export const PAGES = CONTROLS_20;
+export const SECTIONS = SECTIONS_20;

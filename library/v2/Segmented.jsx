@@ -109,6 +109,7 @@ export const GlassSegmented = forwardRef(function GlassSegmented(
   const root = useRef(null);
   const pill = useRef(null);
   const lens = useRef(null);
+  const inside = useRef(null); // the labels in the selected style, clipped to the pill / lens
   // 1.5.3's textColor "auto" (useGlassText.js): labels on the track read light
   // or dark by what is behind it (Apple's dark- / light-theme ink), the track
   // mixed in as 1.5.3 mixed a glass's tint. A label on the light theme's
@@ -160,6 +161,17 @@ export const GlassSegmented = forwardRef(function GlassSegmented(
     l.style.width = `${lw.toFixed(2)}px`;
     l.style.height = `${lh.toFixed(2)}px`;
     l.style.borderRadius = `${(lh / 2).toFixed(2)}px`;
+    // COLOUR WIPE (as the tab bar's, user 2026-12-25): the selected style sits exactly where
+    // the pill / lens is, never on "the selected segment" as such — each label shows its
+    // normal style outside that box and an overlay of selected-style labels shows inside it,
+    // so the style wipes across the labels as the pill slides or the lens is dragged.
+    const bx = s.x - lw / 2;
+    const by = h / 2 - lh / 2;
+    const ins = inside.current;
+    if (ins) ins.style.clipPath = `inset(${by.toFixed(2)}px ${(width - bx - lw).toFixed(2)}px ${(h - by - lh).toFixed(2)}px ${bx.toFixed(2)}px round ${(lh / 2).toFixed(2)}px)`;
+    root.current?.querySelectorAll(':scope > [role="tab"]').forEach((b, i) => {
+      b.style.clipPath = `path(evenodd, 'M-2000 -2000H4000V4000H-2000Z${capsulePath(bx - i * segW, by, lw, lh)}')`;
+    });
     lensGlass.current?.opacity(s.lift);
     lensGlass.current?.touch();
   };
@@ -257,20 +269,10 @@ export const GlassSegmented = forwardRef(function GlassSegmented(
       <span ref={lens} data-glass-host="" style={{ position: 'absolute', borderRadius: 999, pointerEvents: 'none', zIndex: 1 }} />
       {items.map((it, i) => {
         const sel = i === value;
-        const onOpaquePill = sel && !dark;
-        const colour = disabled ? S.offColor : onOpaquePill ? S.color : `var(--glass-text, ${S.color})`;
+        // (outside the pill every label wears the normal style; the selected one is drawn by
+        // the overlay below, inside the pill — see COLOUR WIPE in place)
+        const colour = disabled ? S.offColor : `var(--glass-text, ${S.color})`;
         const isIcon = it && typeof it === 'object' && !isValidElement(it);
-        const ic = isIcon ? SEGMENTED_ICONS[it.icon] || DEFAULT_ICON : null;
-        let content;
-        if (isIcon && isValidElement(it.icon)) content = it.icon;
-        else if (isIcon) {
-          const mask = `url(${it.src}) center / 100% 100% no-repeat`;
-          content = (
-            <span
-              style={{ position: 'absolute', left: segW / 2 - ic.w / 2 + ic.dx, top: h / 2 - ic.h / 2 + ic.dy, width: ic.w, height: ic.h, background: colour, WebkitMask: mask, mask }}
-            />
-          );
-        } else content = <span style={{ position: 'relative', top: S.dy }}>{it}</span>;
         return (
           <button
             key={i}
@@ -284,13 +286,50 @@ export const GlassSegmented = forwardRef(function GlassSegmented(
             style={{
               position: 'absolute', zIndex: 2 /* labels sit on the lens, as Apple's */, left: i * segW, top: 0, width: segW, height: h,
               border: 0, padding: 0, background: 'transparent', outline: 'none', WebkitTapHighlightColor: 'transparent',
-              font: `${sel ? S.selWeight : S.weight} ${S.size}px/${h}px -apple-system, "SF Pro Text", system-ui, sans-serif`, color: colour, letterSpacing: S.ls,
+              font: `${S.weight} ${S.size}px/${h}px -apple-system, "SF Pro Text", system-ui, sans-serif`, color: colour, letterSpacing: S.ls,
             }}
           >
-            {content}
+            {labelContent(it, colour, segW, h, S)}
           </button>
         );
       })}
+      {/* the selected style, inside the pill / lens only (clipped in place) */}
+      <div ref={inside} aria-hidden="true" style={{ position: 'absolute', inset: 0, zIndex: 3, pointerEvents: 'none' }}>
+        {items.map((it, i) => {
+          // a label on the light theme's opaque white pill keeps its own ink (white on it would vanish)
+          const colour = disabled ? S.offColor : !dark ? S.color : `var(--glass-text, ${S.color})`;
+          return (
+            <span
+              key={i}
+              style={{
+                position: 'absolute', left: i * segW, top: 0, width: segW, height: h, textAlign: 'center',
+                font: `${S.selWeight} ${S.size}px/${h}px -apple-system, "SF Pro Text", system-ui, sans-serif`, color: colour, letterSpacing: S.ls,
+              }}
+            >
+              {labelContent(it, colour, segW, h, S)}
+            </span>
+          );
+        })}
+      </div>
     </div>
   );
 });
+
+/** One segment's content: text, a masked icon image, or an element as it is. */
+function labelContent(it, colour, segW, h, S) {
+  const isIcon = it && typeof it === 'object' && !isValidElement(it);
+  if (isIcon && isValidElement(it.icon)) return it.icon;
+  if (isIcon) {
+    const ic = SEGMENTED_ICONS[it.icon] || DEFAULT_ICON;
+    const mask = `url(${it.src}) center / 100% 100% no-repeat`;
+    return <span style={{ position: 'absolute', left: segW / 2 - ic.w / 2 + ic.dx, top: h / 2 - ic.h / 2 + ic.dy, width: ic.w, height: ic.h, background: colour, WebkitMask: mask, mask }} />;
+  }
+  return <span style={{ position: 'relative', top: S.dy }}>{it}</span>;
+}
+
+/** SVG path of a capsule (fully round ends) at x, y, w x h. */
+function capsulePath(x, y, w, h) {
+  const r = Math.min(h / 2, w / 2);
+  const f = (v) => v.toFixed(2);
+  return `M${f(x + r)} ${f(y)}H${f(x + w - r)}A${f(r)} ${f(r)} 0 0 1 ${f(x + w - r)} ${f(y + h)}H${f(x + r)}A${f(r)} ${f(r)} 0 0 1 ${f(x + r)} ${f(y)}Z`;
+}

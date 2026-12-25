@@ -66,6 +66,36 @@ export function switchLens(dark) { // (exported for the glass tuner)
   };
 }
 
+/** A CSS colour as [r, g, b, a] (read back through a 2D canvas, which parses any CSS colour). */
+let colourCtx = null;
+const colourCache = new Map();
+function rgbaOf(css) {
+  if (colourCache.has(css)) return colourCache.get(css);
+  let out = [0, 0, 0, 1];
+  if (typeof document !== 'undefined') {
+    colourCtx ||= document.createElement('canvas').getContext('2d');
+    colourCtx.fillStyle = '#000';
+    colourCtx.fillStyle = css;
+    const v = colourCtx.fillStyle; // '#rrggbb' or 'rgba(r, g, b, a)'
+    if (v[0] === '#') out = [parseInt(v.slice(1, 3), 16), parseInt(v.slice(3, 5), 16), parseInt(v.slice(5, 7), 16), 1];
+    else {
+      const n = v.match(/[\d.]+/g)?.map(Number) || [];
+      out = [n[0] ?? 0, n[1] ?? 0, n[2] ?? 0, n[3] ?? 1];
+    }
+  }
+  colourCache.set(css, out);
+  return out;
+}
+/** from -> to at f (0–1), as an rgba() string. */
+function mixColour(from, to, f) {
+  if (f <= 0) return from;
+  if (f >= 1) return to;
+  const a = rgbaOf(from);
+  const b = rgbaOf(to);
+  const c = a.map((x, i) => x + (b[i] - x) * f);
+  return `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${c[3].toFixed(3)})`;
+}
+
 export const GlassSwitch = forwardRef(function GlassSwitch(
   { checked: checkedProp, defaultChecked = false, onChange, disabled = false, tint: tintProp, tune = {}, squish = false, style, ...rest },
   forwarded
@@ -96,6 +126,11 @@ export const GlassSwitch = forwardRef(function GlassSwitch(
   const colourRef = useRef(null);
   const trackColour = (on) => (on ? palette[tint] || tint : palette.off);
   colourRef.current = trackColour;
+  // The track's colour follows the KNOB (user 2026-12-25: dragging it on, the accent must fade
+  // in as it slides, not snap at the end): off colour -> on colour by how far along the track
+  // the knob is, every frame (place) — also while it springs home after a release or a tap.
+  const mixRef = useRef(null);
+  mixRef.current = (f) => mixColour(trackColour(false), trackColour(true), f);
 
   // The lens's backdrop: the page (which leaves this switch out: the button
   // is a glass host) plus the track drawn live in its current colour.
@@ -105,7 +140,7 @@ export const GlassSwitch = forwardRef(function GlassSwitch(
     const r = el.getBoundingClientRect();
     ctx.save();
     ctx.globalAlpha = disabled ? 0.5 : 1;
-    ctx.fillStyle = colourRef.current(checkedRef.current);
+    ctx.fillStyle = mixRef.current(fracRef.current(m.current.x));
     ctx.beginPath();
     ctx.roundRect(r.left - box.left, r.top - box.top, r.width, r.height, r.height / 2);
     ctx.fill();
@@ -120,11 +155,15 @@ export const GlassSwitch = forwardRef(function GlassSwitch(
   const LEFT = inset + knobW / 2;
   const RIGHT = w - inset - knobW / 2;
   const m = useRef({ x: checked ? RIGHT : LEFT, v: 0, lift: 0, press: null, running: false });
+  // 0 = knob at the off end, 1 = at the on end
+  const fracRef = useRef(null);
+  fracRef.current = (x) => Math.min(1, Math.max(0, (x - LEFT) / (RIGHT - LEFT || 1)));
   const place = () => {
     const s = m.current;
     const k = knob.current;
     const l = lens.current;
     if (!k || !l) return;
+    if (btn.current) btn.current.style.background = mixRef.current(fracRef.current(s.x));
     k.style.left = `${(s.x - knobW / 2).toFixed(2)}px`;
     k.style.opacity = (1 - s.lift).toFixed(3);
     // The lens minifies (bezel.minify): its height and place are set apart
@@ -231,7 +270,8 @@ export const GlassSwitch = forwardRef(function GlassSwitch(
         padding: 0,
         border: 0,
         borderRadius: h / 2,
-        background: trackColour(checked),
+        // (the colour at the knob's current place, so a re-render never snaps it: see place)
+        background: mixRef.current(fracRef.current(m.current.x)),
         opacity: disabled ? 0.5 : 1,
         outline: 'none', // no focus rings on glass controls
         WebkitTapHighlightColor: 'transparent',

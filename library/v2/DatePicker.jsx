@@ -36,6 +36,7 @@
  */
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useGlassDark } from './GlassProvider';
+import { useGlassText } from './useGlassText';
 
 const SYS = '-apple-system, "SF Pro Text", system-ui, sans-serif';
 
@@ -152,7 +153,8 @@ const frozenAt = () => (typeof globalThis.__GLASS_MOTION_AT__ === 'number' ? glo
  */
 export function GlassWheelPicker({ columns = DATE_WHEEL_COLUMNS, onChange, width = 402, tune = {}, style, ...rest }) {
   const dark = useGlassDark();
-  const ink = dark ? '#fff' : '#000';
+  // readable text (1.5.3's textColor "auto", user 2026-12-25): white or black by what is behind
+  const ink = `var(--glass-text, ${dark ? '#fff' : '#000'})`;
   const R = tune.R ?? 88;
   const step = ((tune.step ?? 20.8) * Math.PI) / 180;
   const pitch = R * step; // pt of arc per row
@@ -303,7 +305,7 @@ export function GlassWheelPicker({ columns = DATE_WHEEL_COLUMNS, onChange, width
             style={{
               position: 'absolute', left: right ? undefined : x, right: right ? width - x : undefined, top: y,
               transform: `translateY(-50%) scaleY(${Math.cos(a).toFixed(4)})`, transformOrigin: 'center',
-              color: inBand ? ink : dark ? `rgba(255,255,255,${alpha})` : `rgba(0,0,0,${alpha})`,
+              color: inBand ? ink : `color-mix(in srgb, ${ink} ${(alpha * 100).toFixed(1)}%, transparent)`,
               font: `400 ${inBand ? selFont : font}px/1 ${SYS}`, whiteSpace: 'nowrap',
             }}
           >
@@ -313,6 +315,7 @@ export function GlassWheelPicker({ columns = DATE_WHEEL_COLUMNS, onChange, width
       });
     });
   const below = WHEEL_H - band.top - band.height;
+  useGlassText(box, { light: '#fff', dark: '#000' }, [dark]);
   return (
     <div
       data-glass-control="" {...rest}
@@ -340,8 +343,11 @@ export function GlassWheelPicker({ columns = DATE_WHEEL_COLUMNS, onChange, width
 
 export function GlassDateCompact({ date = 'Dec 11, 2026', time = '9:41 AM', dateWidth = 122, timeWidth = 86.33, onDate, onTime, tune = {}, style, ...rest }) {
   const dark = useGlassDark();
-  const ink = dark ? '#fff' : '#000';
+  // readable text (1.5.3's textColor "auto", user 2026-12-25): white or black by what is behind
+  const ink = `var(--glass-text, ${dark ? '#fff' : '#000'})`;
   const fill = tune.capsule ?? (dark ? 'rgba(118,118,128,0.24)' : 'rgba(118,118,128,0.12)');
+  const autoText = useRef(null);
+  useGlassText(autoText, { light: '#fff', dark: '#000' }, [dark]);
   const cy = 300.33 - 283.33 + (tune.textDy ?? 0.5);
   // Apple's: date capsule x 94.33, text 13.34 in; time capsule 5.34 after it, text 12.33 in
   const parts = [
@@ -349,7 +355,7 @@ export function GlassDateCompact({ date = 'Dec 11, 2026', time = '9:41 AM', date
     [221.67 - 94.33 - 122 + dateWidth, timeWidth, 234 - 221.67, time, onTime],
   ];
   return (
-    <div data-glass-control="" {...rest} style={{ position: 'relative', width: parts[1][0] + timeWidth, height: 33.33, ...style }}>
+    <div data-glass-control="" {...rest} ref={autoText} style={{ position: 'relative', width: parts[1][0] + timeWidth, height: 33.33, ...style }}>
       {parts.map(([x, w, tx, t, on], k) =>
         t ? (
           <Fragment key={k}>
@@ -384,8 +390,11 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 
 export function GlassCalendar({ year = 2026, month = 11, selected, today, onSelect, onPrev, onNext, icons = {}, width = 402, tune = {}, style, ...rest }) {
   const dark = useGlassDark();
-  const ink = dark ? '#fff' : '#000';
+  // readable text (1.5.3's textColor "auto", user 2026-12-25): white or black by what is behind
+  const ink = `var(--glass-text, ${dark ? '#fff' : '#000'})`;
   const blue = dark ? 'rgb(0,145,255)' : 'rgb(0,136,255)';
+  const autoText = useRef(null);
+  useGlassText(autoText, { light: '#fff', dark: '#000' }, [dark]);
   const grey = tune.weekday ?? (dark ? 'rgb(141,141,147)' : 'rgb(138,138,142)');
   const dayFont = tune.dayFont ?? 20;
   const first = new Date(year, month, 1).getDay(); // 0 = Sunday
@@ -415,7 +424,7 @@ export function GlassCalendar({ year = 2026, month = 11, selected, today, onSele
       cells.push(
         <span
           key={`c${d}`}
-          style={{ position: 'absolute', left: x - 22, top: y - 22, width: 44, height: 44, borderRadius: 22, background: sel ? ink : dark ? 'rgba(0,145,255,0.12)' : 'rgba(0,136,255,0.12)' }}
+          style={{ position: 'absolute', left: x - 22, top: y - 22, width: 44, height: 44, borderRadius: 22, background: sel ? (dark ? '#fff' : '#000') : dark ? 'rgba(0,145,255,0.12)' : 'rgba(0,136,255,0.12)' }}
         />
       );
     }
@@ -435,7 +444,7 @@ export function GlassCalendar({ year = 2026, month = 11, selected, today, onSele
     );
   }
   return (
-    <div data-glass-control="" {...rest} style={{ position: 'relative', width, height: 338 - TOP + 50 * (rows - 1) + 25, ...style }}>
+    <div data-glass-control="" {...rest} ref={autoText} style={{ position: 'relative', width, height: 338 - TOP + 50 * (rows - 1) + 25, ...style }}>
       <span
         style={{
           position: 'absolute', left: 42.33, top: 261.5 - TOP + (tune.headDy ?? 0), transform: 'translateY(-50%)', color: ink,

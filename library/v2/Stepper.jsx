@@ -27,6 +27,7 @@
 import { forwardRef, useRef, useState } from 'react';
 import { useGlassDark } from './GlassProvider';
 import { useGlassSquish, squishOf, SQUISH } from './useGlassSquish';
+import { useGlassText } from './useGlassText';
 
 
 /** Measured geometry, pt (dx: Apple draws it 0.33 pt right of the frame centre). */
@@ -50,6 +51,10 @@ export const GlassStepper = forwardRef(function GlassStepper(
   // pressed; squish={false} = off). Apple's stepper has no glass to repaint.
   const root = useRef(null);
   useGlassSquish(root, disabled ? false : squishOf(squish, SQUISH.stepper), () => []);
+  // Readable icons (1.5.3's textColor "auto", user 2026-12-25: black icons vanished over dark
+  // photos): white or black, whichever reads better over what is behind the stepper, its own
+  // faint fill mixed in; Apple's measured ink until the first reading.
+  useGlassText(root, { light: '#fff', dark: '#000', tint: dark ? '#e6e6e6' : '#3a3a3c', tintOpacity: 0.08 }, [dark]);
   const setRefs = (el) => {
     root.current = el;
     if (typeof ref === 'function') ref(el);
@@ -77,7 +82,7 @@ export const GlassStepper = forwardRef(function GlassStepper(
       viewBox={`${-(size + stroke) / 2} ${-(size + stroke) / 2} ${size + stroke} ${size + stroke}`}
       style={{ position: 'absolute', left: w / 2 + (plus ? plusX : minusX) - (size + stroke) / 2, top: h / 2 - (size + stroke) / 2, overflow: 'visible', pointerEvents: 'none' }}
     >
-      <g stroke={off ? c.faint : c.icon} strokeWidth={stroke} strokeLinecap="round">
+      <g style={{ stroke: `var(--glass-text, ${c.icon})`, opacity: off ? 0.3 : 1 }} strokeWidth={stroke} strokeLinecap="round">
         <line x1={-size / 2 + stroke / 2} y1={0} x2={size / 2 - stroke / 2} y2={0} />
         {plus && <line x1={0} y1={-size / 2 + stroke / 2} x2={0} y2={size / 2 - stroke / 2} />}
       </g>

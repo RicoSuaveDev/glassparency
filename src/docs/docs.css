@@ -98,9 +98,15 @@
   clip-path: inset(0 round 28px);
   pointer-events: none;
 }
+.docDim { position: absolute; inset: 0; z-index: -1; border-radius: inherit; pointer-events: none; }
 .docBackdropImg {
-  position: fixed;
+  /* (2.0: exactly the window's size, its photo laid out against the browser window —
+     background-attachment: fixed — so it still stays put while the page scrolls. The glass
+     draws it as a backdrop ([data-glass-backdrop]) only inside this window; a full-window
+     fixed element put the photo under ALL glass, e.g. the nav over the paper) */
+  position: absolute;
   inset: 0;
+  background-attachment: fixed;
   background-color: #1c1c1e;
   background-position: center;
   background-size: cover;

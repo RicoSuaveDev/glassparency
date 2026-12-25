@@ -18,8 +18,7 @@
  */
 import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { GLASS_VERSION, Glass, GlassProvider, requestGlassRender, reserveSnapshotArea, useGlass } from 'glassparency';
-import { labConfig } from './lab/looks';
+import { GLASS_VERSION, GlassButton, GlassEffect, GlassProvider, requestGlassRender, reserveSnapshotArea, useGlass } from 'glassparency';
 // The control sizes and styles the docs pages and the home tiles share.
 import './lab/lab.css';
 // "The controls" — the home page's short tour of the common controls.
@@ -39,7 +38,6 @@ import { useRoute } from './docs/route';
 const FORCED = typeof window !== 'undefined' ? new URLSearchParams(location.search).get('anchor') : null;
 const TOUCH = typeof window !== 'undefined' && (window.matchMedia?.('(pointer: coarse)').matches || FORCED === 'page');
 
-const LAB = labConfig();
 // ?css=1 — the CSS glass that Safari / Firefox / phones show without WebGL,
 // in every browser (it was the old lab's Renderer "CSS fallback" switch;
 // kept as a URL option for checking the fallback).
@@ -68,41 +66,18 @@ function makeConfig(quality) {
       ...BLUR,
       ...BLEND,
     },
-    groups: {
-      ...LAB.groups,
-      // Nav buttons: the library's "chip" capsule, squishing.
-      chip: { layer: 'float', rimLight: 0.6, chromaticAberration: 0.06, pressGlow: 0.5, ...SQUISH_TEXT },
-      nav: { layer: 'float', shape: 'capsule', tint: '#efede8', tintOpacity: 0.5, blur: 16, thickness: 26, bevel: 10, rimLight: 0.5 },
-      install: { layer: 'float', shape: 'capsule', tint: '#ffffff', tintOpacity: 0.55, blur: 10, thickness: 24, bevel: 10, rimLight: 0.5 },
-      // The hero lens. Big lenses bend far more than live (SVG) glass can reach: WebGL, like a real lens.
-      lens: {
-        layer: 'float', sampler: 'webgl', shape: 'circle', tint: '#ffffff', tintOpacity: 0.03, blur: 1,
-        thickness: 36, bevel: 46, ior: 1.5, chromaticAberration: 0.07, rimLight: 0.85, innerGlow: 0.15,
-        shadowOpacity: 0.16, shadowBlur: 40, shadowY: 18, pressScale: 1.03,
-      },
-    },
-    themes: {
-      dark: {
-        groups: {
-          ...LAB.themes.dark.groups,
-          nav: { tint: '#0e0e10', tintOpacity: 0.5 },
-          install: { tint: '#2a2a2e', tintOpacity: 0.55 },
-        },
-      },
-    },
+    // (no 1.5 groups / themes: the glass here is 2.0's — GlassEffect / useGlass / GlassButton —
+    // drawn with the tuned 2.0 defaults: library/v2/tuner-defaults.json)
   };
 }
 
-/** Squish & stretch tuning for the page's buttons. */
-const SQUISH_TEXT = { squish: 0.8, squishGrow: 1.1, squishPull: 10, squishBounce: 0.55, pressScale: 1 };
-
-/** Main actions: the chip as dark tinted glass (light in dark mode: it reads the page's ink colour). */
-const STRONG = { tint: 'var(--ink)', tintOpacity: 0.88, textColor: 'var(--paper)', hover: { tintOpacity: 0.96 } };
-
-/** Any element with glass from a group (the hook version), plus per-element looks. */
-function G({ as: Tag = 'button', group, glass, className, ...rest }) {
+/**
+ * 2.0 glass on one of the page's own elements (useGlass(ref, props): the tuned 2.0 effect
+ * glass, `variant` regular / clear; its shape is the element's own size and border radius).
+ */
+function Surface({ as: Tag = 'div', glass, className, ...rest }) {
   const ref = useRef(null);
-  useGlass(ref, group, glass);
+  useGlass(ref, glass || {});
   return <Tag ref={ref} className={className} {...rest} />;
 }
 
@@ -154,10 +129,12 @@ function Lens({ heroRef }) {
   if (!pos) return null;
   return (
     <>
-      <Glass
-        group="lens"
+      <GlassEffect
+        variant="clear"
+        shape="circle"
+        large={false}
         className="lens lift"
-        style={{ left: pos.x, top: pos.y }}
+        style={{ position: 'absolute', left: pos.x, top: pos.y }}
         onPointerDown={down}
         onPointerMove={move}
         onPointerUp={up}
@@ -190,22 +167,21 @@ function App() {
   };
 
   return (
-    <GlassProvider config={config}>
-      <Glass as="nav" group="nav" className="nav">
+    // root: what the glass refracts — 2.0's provider starts the page picture from this prop
+    // (config.global.root alone, 1.5's way, never starts it: no picture, empty glass)
+    <GlassProvider config={config} scheme={theme} root="#root">
+      <Surface as="nav" className="nav">
         <a className="brand" href="#top">glassparency</a>
         <div className="links">
           <a href="https://www.npmjs.com/package/glassparency">Docs</a>
           <a href="#controls">Controls</a>
           <a href="#/playground">Playground</a>
-          <a href="#/builder">Config builder</a>
           <a href="#principles">How it works</a>
         </div>
         <span className="ver mono">v{GLASS_VERSION}</span>
-        <G group="chip" className="pill" onClick={() => setTheme(dark ? 'light' : 'dark')}>{dark ? 'Light' : 'Dark'}</G>
-        <G as="a" group="chip" glass={STRONG} className="pill dark" href="https://www.npmjs.com/package/glassparency" style={{ display: 'grid', placeItems: 'center' }}>
-          <span className="long">Get it on&nbsp;</span>npm
-        </G>
-      </Glass>
+        <GlassButton label={dark ? 'Light' : 'Dark'} action={() => setTheme(dark ? 'light' : 'dark')} />
+        <GlassButton buttonStyle="glassProminent" label="Get it on npm" action={() => window.open('https://www.npmjs.com/package/glassparency', '_blank', 'noopener')} />
+      </Surface>
 
       {route ? <Docs route={route} theme={theme} setTheme={setTheme} /> : <>
       <header className="hero" id="top" ref={heroRef}>
@@ -221,12 +197,11 @@ function App() {
               Real refraction, specular rims and liquid morphing, drawn behind your HTML.{' '}
               <b>Text, focus and clicks stay exactly where they are.</b>
             </p>
-            <Glass group="install" className="install lift mono">
+            {/* data-glass-in-picture: the pill (glass) stays in the page picture, so the lens refracts it */}
+            <Surface className="install lift mono" data-glass-in-picture="">
               npm i glassparency
-              <G group="chip" glass={STRONG} className="pill dark" onClick={copy} style={{ fontFamily: 'inherit' }}>
-                {copied ? 'Copied' : 'Copy'}
-              </G>
-            </Glass>
+              <GlassButton buttonStyle="glassProminent" label={copied ? 'Copied' : 'Copy'} action={copy} data-glass-in-picture="" />
+            </Surface>
           </div>
         </div>
         <Lens heroRef={heroRef} />
@@ -234,7 +209,7 @@ function App() {
 
       <main>
         {/* The controls: six live tiles + links to the Playground (src/home/) */}
-        <Overview G={G} strong={STRONG} />
+        <Overview />
 
         <div className="after">
         <div className="wrap">

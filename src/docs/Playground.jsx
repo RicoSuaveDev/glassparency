@@ -50,22 +50,24 @@ export default function Playground({ id }) {
         <p className="kicker">Playground · {control.section}</p>
         <h1 className="docTitle">{control.title}</h1>
         <p className="lede">{control.blurb}</p>
-        <p className="docGroups">
-          Config groups:{' '}
-          {control.groups.map((g, i) => (
-            <span key={g}>
-              {i > 0 && ', '}
-              <a href={`${hrefFor('builder')}?group=${g}`} className="mono">
-                {g}
-              </a>
-            </span>
-          ))}
-          <span className="docMuted"> — tune them in the config builder</span>
-        </p>
+        {control.groups.length > 0 && (
+          <p className="docGroups">
+            Config groups:{' '}
+            {control.groups.map((g, i) => (
+              <span key={g}>
+                {i > 0 && ', '}
+                <a href={`${hrefFor('builder')}?group=${g}`} className="mono">
+                  {g}
+                </a>
+              </span>
+            ))}
+            <span className="docMuted"> — tune them in the config builder</span>
+          </p>
+        )}
       </header>
 
       {/* (noStage: a code-only page, e.g. the framework setup) */}
-      {!control.noStage && <Stage><Demo key={demoKey} v={v} /></Stage>}
+      {!control.noStage && <Stage dim={control.dim}><Demo key={demoKey} v={v} /></Stage>}
 
       <div className="docSplit">
         <section className="docPanel" aria-label="Props">
@@ -94,15 +96,18 @@ export default function Playground({ id }) {
  * overflow / transform on the stage: the controls' HTML must stack with the
  * glass canvases.
  */
-export function Stage({ children, className = '' }) {
+export function Stage({ children, className = '', dim = 0 }) {
   const [backdrop, setBackdrop] = useState('lake');
   const image = BACKDROPS[backdrop]?.url || '';
-  useEffect(() => (image ? addGlassPresets({ global: { backgroundImage: image } }) : undefined), [image]);
+  // (2.0: the photo is a glass backdrop, [data-glass-backdrop] — no global.backgroundImage,
+  // which put it under ALL glass, e.g. the nav over the paper)
   return (
     <div className={`docStage ${className}`}>
       <div className="docBackdrop" aria-hidden="true" data-glass-ignore="">
-        <div className="docBackdropImg" data-glass-ignore="" style={{ backgroundImage: `url("${image}")` }} />
+        <div className="docBackdropImg" data-glass-ignore="" data-glass-backdrop="" style={{ backgroundImage: `url("${image}")` }} />
       </div>
+      {/* dim: darkens the photo (a page's `dim`, 0–1). In the page picture, so the glass sees it too. */}
+      {dim > 0 && <div className="docDim" aria-hidden="true" style={{ background: `rgba(0,0,0,${dim})` }} />}
       <div className="docStageBar" data-glass-ignore="">
         {Object.entries(BACKDROPS).map(([k, b]) => (
           <button key={k} type="button" aria-pressed={backdrop === k} onClick={() => setBackdrop(k)}>

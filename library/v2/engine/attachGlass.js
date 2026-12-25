@@ -360,7 +360,7 @@ export function attachGlass(host, options = {}) {
             // (`area` = the host's real on-screen rect: `box` above has only left/top —
             // reserving with box.width / box.height gave NaN, and 1.5.3's capture
             // then took every picture at NaN size: nothing of the page showed)
-            const key = drawBehind(back, box, o.grade || null, { picture: o.picture !== false, reserve: o.registry ? null : areaKey, area: rect });
+            const key = drawBehind(back, box, o.grade || null, { picture: o.picture !== false, reserve: o.registry ? null : areaKey, area: rect, self: host });
             // options.under(ctx, box): paint more on top of the page picture —
             // other GLASS this one sits on (the page picture leaves glass out).
             // The tab bar's lifted lens draws the bar's own glass and items

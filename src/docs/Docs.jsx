@@ -14,18 +14,15 @@
 import { PAGES, SECTIONS } from './pages';
 import { hrefFor } from './route';
 import Playground from './Playground';
-import Builder from './Builder';
 import './docs.css';
 
 export default function Docs({ route, theme, setTheme }) {
-  const current = route.page === 'playground' ? route.id || PAGES[0].id : 'builder';
+  // (2.0: no config builder — it built 1.5's group config; #/builder opens the first page)
+  const current = route.page === 'playground' && PAGES.some((p) => p.id === route.id) ? route.id : PAGES[0].id;
   return (
     <div className="docs">
       <div className="wrap docsGrid">
         <nav className="docsSide" aria-label="Docs pages">
-          <a className={`docsSideTop${current === 'builder' ? ' on' : ''}`} href={hrefFor('builder')} aria-current={current === 'builder' ? 'page' : undefined}>
-            Config builder
-          </a>
           {SECTIONS.map((section) => (
             <div key={section} className="docsSideGroup">
               <span className="docsSideHead">{section}</span>
@@ -42,8 +39,7 @@ export default function Docs({ route, theme, setTheme }) {
         </nav>
 
         <div className="docsMain">
-          {route.page === 'builder' && <Builder theme={theme} setTheme={setTheme} query={route.query} />}
-          {route.page === 'playground' && <Playground id={current} />}
+          <Playground id={current} />
         </div>
       </div>
     </div>

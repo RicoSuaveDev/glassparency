@@ -22,12 +22,20 @@
 }
 .ovLede { margin: 0; color: var(--muted); font-size: 18px; line-height: 1.5; }
 
+/* Bento: four columns; the tab bar's tile is big (2 × 2), slider / segmented / menu wide (2 × 1),
+   button and switch one cell. A tile's photo window grows to fill its cell (flex: 1). */
 .ovGrid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-flow: dense;
   gap: 28px 24px;
 }
 .ovTile { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.ovTile-big { grid-column: span 2; grid-row: span 2; }
+.ovTile-wide { grid-column: span 2; }
+.ovTile .ovStage { flex: 1; display: flex; align-items: center; justify-content: center; }
+.ovTile .ovStageBody { width: 100%; }
+.ovTile-big .ovStageBody.docStageBody { min-height: 340px; }
 
 /* The window: smaller than the Playground's stage, and no backdrop picker
    bar above it (so no top padding for one). */
@@ -53,10 +61,13 @@
 
 @media (max-width: 1000px) {
   .ovGrid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ovTile-big { grid-row: span 1; }
+  .ovTile-big .ovStageBody.docStageBody { min-height: 220px; }
 }
 @media (max-width: 640px) {
   .overview { padding: 56px 0 20px; }
   .ovGrid { grid-template-columns: 1fr; }
+  .ovTile-big, .ovTile-wide { grid-column: auto; }
   .ovStage .docBackdrop { clip-path: inset(0 round 22px); }
   .ovStage.docStage { border-radius: 22px; padding: 20px 12px; }
 }

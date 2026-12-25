@@ -27,6 +27,15 @@ const PATHS = {
   sort: 'M4 7h16M7 12h10M10 17h4',
 };
 
+/**
+ * One of the icons as an image URL (a data: SVG, black strokes): Glassparency 2.0's tab bar
+ * and buttons take icons as images and draw them as a mask in their own colour.
+ */
+export function iconUrl(name) {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${PATHS[name] || ''}"/></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
 export function Icon({ name, size = 20 }) {
   return (
     <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

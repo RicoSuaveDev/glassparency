@@ -214,8 +214,13 @@ function drawnFloatingGlass(el) {
   return getGlobal().mobileLayers.includes(placement(Number(el.dataset.glassId)).layer);
 }
 
-/** Left out of the picture: floating glass that's drawn as glass (it's what looks AT the picture), the glass canvases and [data-glass-ignore]. */
-const leftOut = (el) => el.matches('[data-glass-ignore], [data-glass-host]') || drawnFloatingGlass(el);
+/**
+ * Left out of the picture: floating glass that's drawn as glass (it's what looks AT the picture),
+ * the glass canvases and [data-glass-ignore]. Opt-in exception (2.0, 2026-12-25): a glass
+ * element marked [data-glass-in-picture] stays in the picture, so other glass refracts it and
+ * its content (e.g. a pill with text that a lens can pass over). Unmarked glass is unchanged.
+ */
+const leftOut = (el) => el.matches('[data-glass-ignore]') || (el.matches('[data-glass-host]') && !el.matches('[data-glass-in-picture]')) || drawnFloatingGlass(el);
 let warnedNodeMap = false;
 
 /**

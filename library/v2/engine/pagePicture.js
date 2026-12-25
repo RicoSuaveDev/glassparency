@@ -238,7 +238,22 @@ export function drawBehind(ctx, box, grade = null, opts = {}) {
   const y = s.y - (window.scrollY - s.scrollY);
   const dx = x - box.left;
   const dy = y - box.top;
-  ctx.drawImage(src, dx, dy, s.w, s.h);
+  // A glass kept IN the picture ([data-glass-in-picture], snapshot.js leftOut) must not see
+  // itself there — its own glass, text and any glass inside it (e.g. a pill's button): its own
+  // box is left out of what it draws, so it shows what is behind it, as unmarked glass does.
+  // Other glass still sees it. (opts.self = the glass element; unmarked glass: no change.)
+  const self = opts.self;
+  if (self && self.matches?.('[data-glass-in-picture]')) {
+    const r = self.getBoundingClientRect();
+    const rad = Math.min(r.height / 2, r.width / 2, parseFloat(getComputedStyle(self).borderTopLeftRadius) || 0);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(-1e5, -1e5, 2e5, 2e5);
+    ctx.roundRect(r.left - box.left, r.top - box.top, r.width, r.height, rad);
+    ctx.clip('evenodd');
+    ctx.drawImage(src, dx, dy, s.w, s.h);
+    ctx.restore();
+  } else ctx.drawImage(src, dx, dy, s.w, s.h);
   return `${grade ? grade.name : ''}:${s.version}:${Math.round(dx * 4)}:${Math.round(dy * 4)}:${bk ?? ''}`;
 }
 

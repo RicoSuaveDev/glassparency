@@ -20,36 +20,38 @@
  * the controls' HTML has to stack with the glass canvases.
  * =============================================================================
  */
-import { useEffect } from 'react';
-import { addGlassPresets } from 'glassparency';
+import { GlassButton } from 'glassparency';
 import { PAGES } from '../docs/pages';
 import { hrefFor } from '../docs/route';
 import { BACKDROPS } from '../lab/backdrops';
 import './overview.css';
 
 /** The tiles, in order: a Playground page id + the line shown under it. */
+// Bento (overview.css): `size` = the tile's place in the grid — big (2 × 2), wide (2 × 1) or
+// one cell. The tab bar gets the big tile: it is 362 px wide and needs the room.
 const TILES = [
-  { id: 'switch', text: 'An iOS-style toggle whose knob turns to glass while you drag it.' },
-  { id: 'slider', text: 'Drag the knob or click the track; the fill shows through the glass.' },
-  { id: 'segmented', text: 'One glass lens slides between the options and wipes their colour.' },
-  { id: 'tab-bar', text: 'A floating tab bar with a lens that follows your finger.' },
-  { id: 'menu', text: 'Menus, popovers and selects grow out of their button as one piece of glass.' },
-  { id: 'glass-group', text: 'Pieces in a group melt together when they come close. New in 1.5.2.' },
+  { id: 'tab-bar', size: 'big', text: 'The floating tab bar: press or drag the selection and it lifts into a lens that follows your finger.' },
+  { id: 'button', values: { set: 'pair' }, text: 'Apple’s .glass and .glassProminent buttons, in every control size.' },
+  { id: 'switch', text: 'Apple’s toggle: the knob turns into clear glass while you drag it.' },
+  { id: 'slider', size: 'wide', text: 'Drag the knob or tap the track; the fill shows through the glass.' },
+  { id: 'segmented', size: 'wide', text: 'One glass lens slides between the options.' },
+  { id: 'menu', size: 'wide', text: 'Menus grow out of their button as one piece of glass, and shrink back into it.' },
 ];
 
 /** A Playground page's starting knob values (as docs/Playground.jsx opens it). */
 const startValues = (page) => Object.fromEntries((page.knobs || []).map((k) => [k.key, k.type === 'glass' ? null : k.value]));
 
 /** One tile: the live control over the photo, then its name, line and link. */
-function Tile({ page, text }) {
+function Tile({ page, text, size, values }) {
   const Demo = page.Demo;
   return (
-    <article className="ovTile">
+    <article className={`ovTile${size ? ` ovTile-${size}` : ''}`}>
       <div className="docStage ovStage">
         <div className="docBackdrop" aria-hidden="true" data-glass-ignore="">
-          <div className="docBackdropImg" data-glass-ignore="" style={{ backgroundImage: `url("${BACKDROPS.lake.url}")` }} />
+          <div className="docBackdropImg" data-glass-ignore="" data-glass-backdrop="" style={{ backgroundImage: `url("${BACKDROPS.lake.url}")` }} />
         </div>
-        <div className="docStageBody ovStageBody">{Demo ? <Demo v={startValues(page)} /> : null}</div>
+        {page.dim > 0 && <div className="docDim" aria-hidden="true" style={{ background: `rgba(0,0,0,${page.dim})` }} />}
+        <div className="docStageBody ovStageBody">{Demo ? <Demo v={{ ...startValues(page), ...values }} /> : null}</div>
       </div>
       <div className="ovText">
         <h3>{page.title}</h3>
@@ -63,13 +65,12 @@ function Tile({ page, text }) {
 }
 
 /**
- * The section. `G` and `strong` are the home page's own glass button helper
- * and dark-chip look (main.jsx), so the two call-to-action buttons match the
- * nav's.
+ * The section. Its call to action is a 2.0 GlassButton (the tuned
+ * .glassProminent button), like the nav's.
  */
-export default function Overview({ G, strong }) {
-  // The photo every tile window shows (and the base canvas refracts).
-  useEffect(() => addGlassPresets({ global: { backgroundImage: BACKDROPS.lake.url } }), []);
+export default function Overview() {
+  // (2.0: no global.backgroundImage — 1.5's base canvas painted it under the whole page; the
+  // tile windows' own photos are drawn as glass backdrops, [data-glass-backdrop])
   const tiles = TILES.map((t) => ({ ...t, page: PAGES.find((p) => p.id === t.id) })).filter((t) => t.page);
   return (
     <section className="overview" id="controls">
@@ -78,22 +79,18 @@ export default function Overview({ G, strong }) {
           <p className="kicker">The controls</p>
           <h2 className="ovTitle">Every control, in glass.</h2>
           <p className="ovLede">
-            Switches, sliders, tab bars, menus, sheets and more, each one a few lines of code. Here are six; the
-            Playground has all of them, with live settings and code to copy for React, a script tag or plain HTML.
+            Glassparency 2.0: Apple’s iOS 27 Liquid Glass controls, measured against SwiftUI. Buttons, switches,
+            sliders, tab bars, menus, sheets and more. Here are six; the Playground has all of them, with live
+            settings and React code to copy.
           </p>
         </div>
         <div className="ovGrid">
           {tiles.map((t) => (
-            <Tile key={t.id} page={t.page} text={t.text} />
+            <Tile key={t.id} page={t.page} text={t.text} size={t.size} values={t.values} />
           ))}
         </div>
         <div className="ovCta">
-          <G as="a" group="chip" glass={strong} className="pill dark ovBtn" href="#/playground">
-            Open the Playground
-          </G>
-          <G as="a" group="chip" className="pill ovBtn" href="#/builder">
-            Tune a look in the Config builder
-          </G>
+          <GlassButton buttonStyle="glassProminent" label="Open the Playground" action={() => { window.location.hash = '#/playground'; }} />
         </div>
       </div>
     </section>

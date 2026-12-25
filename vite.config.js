@@ -1,27 +1,39 @@
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 // GitHub Pages serves this site from /<repo-name>/; the deploy workflow passes
 // that as BASE_PATH. Locally (npm run dev) it's served from /.
 //
-// GLASS_PKG=/path/to/a/built/package npm run dev — use an unreleased build of
-// glassparency (from DashboardPro's client/src/glass/npm/build.mjs) instead of
-// the npm one, to try library changes before they're published.
+// The page shows Glassparency 2.0 from this repo's own source (library/v2), so
+// it always demos what's in library/, released or not.
+// GLASS_PKG=/path/to/a/built/package npm run dev — use a built package instead
+// (library/build after `npm run build` in library/, or any other build).
 const local = process.env.GLASS_PKG;
+const LIB = fileURLToPath(new URL('./library', import.meta.url));
+const V2 = `${LIB}/v2`;
+const VERSION = JSON.parse(readFileSync(`${LIB}/npm/package.template.json`, 'utf8')).version;
+
 export default defineConfig({
   base: process.env.BASE_PATH || '/',
   plugins: [react()],
-  resolve: local
-    ? {
-        // (the devtools entry first: an alias to a folder can't follow the package's "exports")
-        alias: [
+  // (the library's version string, as the package build fills it in)
+  define: local ? {} : { __LIQUID_GLASS_VERSION__: JSON.stringify(`${VERSION}+source`) },
+  resolve: {
+    // (the subpath entries first: an alias to a folder can't follow the package's "exports")
+    alias: local
+      ? [
           { find: /^glassparency\/devtools$/, replacement: `${local}/dist/devtools.js` },
-          // (the config builder reads the built-in config: src/docs/Builder.jsx)
           { find: /^glassparency\/glass\.config\.json$/, replacement: `${local}/dist/glass.config.json` },
           { find: /^glassparency$/, replacement: local },
+        ]
+      : [
+          { find: /^glassparency\/devtools$/, replacement: `${V2}/devtools.js` },
+          { find: /^glassparency\/glass\.config\.json$/, replacement: `${V2}/glass.config.json` },
+          { find: /^glassparency$/, replacement: `${V2}/index.js` },
         ],
-        dedupe: ['react', 'react-dom', 'three', '@react-three/fiber', '@react-three/drei', 'maath', '@zumer/snapdom'] }
-    : {},
-  // three.js (the WebGL part) is one ~960 kB chunk, loaded lazily after first paint.
+    dedupe: ['react', 'react-dom', '@zumer/snapdom'],
+  },
   build: { chunkSizeWarningLimit: 1100 },
 });
