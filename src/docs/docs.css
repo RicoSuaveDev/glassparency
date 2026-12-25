@@ -112,6 +112,17 @@
   background-size: cover;
   background-repeat: no-repeat;
 }
+/* Phones and tablets: the photo scrolls with its window. iOS does not lay out
+   background-attachment: fixed against the browser window (it sizes it against
+   the whole page) while still reporting "fixed", so the glass, which draws a
+   fixed photo against the window, showed another part of it than the page
+   (2026-12-25, iPhone). Laid out against its own window, both agree. */
+@media (hover: none) and (pointer: coarse) {
+  .docBackdropImg { background-attachment: scroll; }
+}
+@supports (-webkit-touch-callout: none) {
+  .docBackdropImg { background-attachment: scroll; }
+}
 .docStageBar {
   position: absolute;
   top: 14px;
