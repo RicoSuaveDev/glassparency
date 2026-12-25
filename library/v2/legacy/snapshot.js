@@ -132,6 +132,12 @@ function pictureCoversRect(r) {
  * and well under Safari's canvas memory limit at phone widths.
  */
 const MAX_PICTURE_PX = 8192;
+/**
+ * Tallest whole-page picture in CSS px, whatever its resolution: at 1x the
+ * device-px cap alone would let it grow to 8192 px of page (twice the capture
+ * work of the 2x picture it replaced). 4096 is what the 2x picture covered.
+ */
+const MAX_FULL_PAGE_CSS = 4096;
 
 /** In the layout that has no page-wide WebGL (phones)? */
 function mobileLayout() {
@@ -160,7 +166,7 @@ function fullPageRect() {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const docH = Math.max(doc.scrollHeight, doc.clientHeight);
-  const span = Math.min(docH, Math.floor(MAX_PICTURE_PX / pictureScale()));
+  const span = Math.min(docH, MAX_FULL_PAGE_CSS, Math.floor(MAX_PICTURE_PX / pictureScale()));
   const pageTop = Math.max(0, Math.min(window.scrollY + vh / 2 - span / 2, docH - span));
   return { x: 0, y: pageTop - window.scrollY, w: vw, h: span };
 }

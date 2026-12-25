@@ -681,9 +681,11 @@ function buildGlobal() {
       // never runs out of it mid-scroll (snapshot.js).
       // Default "mobile" (a phone's pinned tab bar never runs out of picture).
       fullPage: s.fullPage === true ? true : s.fullPage === false ? false : 'mobile',
-      // Picture resolution in the mobile layout (phones have 2–3× screens;
-      // crystal glass shows a soft picture). Default: 2 (or scale, if higher).
-      mobileScale: clamp(num(s.mobileScale, Math.max(2, num(s.scale, 1))), 0.25, 3),
+      // Picture resolution in the mobile layout. Default: scale (1), as on
+      // a computer. It was 2: a whole-page picture at 2x was four times the
+      // capture and recolouring work on a phone, and the frosted glass shows
+      // a soft picture either way (2026-12-25, the showcase lagged on an iPhone).
+      mobileScale: clamp(num(s.mobileScale, num(s.scale, 1)), 0.25, 3),
     },
   };
 }

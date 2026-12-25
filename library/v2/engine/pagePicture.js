@@ -69,17 +69,12 @@ function curveOf(points) {
   return t;
 }
 
-/** Grades `src` (a canvas) into a new canvas. */
-function gradeCanvas(src, grade) {
-  const t0 = performance.now();
-  const out = document.createElement('canvas');
-  out.width = src.width;
-  out.height = src.height;
-  const c = out.getContext('2d', { willReadFrequently: true });
-  c.drawImage(src, 0, 0);
-  const img = c.getImageData(0, 0, out.width, out.height);
+/** Grades rows y .. y + h of a 2D context in place (`curve` = curveOf(grade.points)). */
+function gradeRows(c, y, h, grade, curve) {
+  const w = c.canvas.width;
+  if (w < 1 || h < 1) return;
+  const img = c.getImageData(0, y, w, h);
   const d = img.data; // Uint8ClampedArray: writes clamp to 0–255 by themselves
-  const curve = curveOf(grade.points);
   const q = grade.chroma ?? 1;
   const top = grade.max ?? 255;
   for (let i = 0; i < d.length; i += 4) {
@@ -91,7 +86,18 @@ function gradeCanvas(src, grade) {
     d[i + 1] = Math.min(top, base + q * (g - L));
     d[i + 2] = Math.min(top, base + q * (b - L));
   }
-  c.putImageData(img, 0, 0);
+  c.putImageData(img, 0, y);
+}
+
+/** Grades `src` (a canvas) into a new canvas. */
+function gradeCanvas(src, grade) {
+  const t0 = performance.now();
+  const out = document.createElement('canvas');
+  out.width = src.width;
+  out.height = src.height;
+  const c = out.getContext('2d', { willReadFrequently: true });
+  c.drawImage(src, 0, 0);
+  gradeRows(c, 0, out.height, grade, curveOf(grade.points));
   console.info(`[pagePicture] grade "${grade.name}" ${Math.round(performance.now() - t0)} ms`);
   return out;
 }
@@ -233,9 +239,16 @@ export function drawBehind(ctx, box, grade = null, opts = {}) {
   if (!s.canvas) return bk === null ? null : `bk:${bk}`;
   // 2. the picture, slid by the scroll since it was taken
   let src = s.canvas;
-  if (grade) src = gradedPicture(grade);
   const x = s.x - (window.scrollX - s.scrollX);
   const y = s.y - (window.scrollY - s.scrollY);
+  if (grade) {
+    // only the picture's rows round this glass get graded (see gradedPicture);
+    // the glass canvas's own height in device px is more than its CSS px: room to spare
+    const k = s.h ? s.canvas.height / s.h : 1;
+    const from = box.top - y - 128;
+    const to = box.top - y + (ctx.canvas?.height || 0) + 128;
+    src = gradedPicture(grade, from * k, to * k);
+  }
   const dx = x - box.left;
   const dy = y - box.top;
   // A glass kept IN the picture ([data-glass-in-picture], snapshot.js leftOut) must not see
@@ -294,17 +307,42 @@ export function reserveArea(key, a) {
   reserveSnapshotArea(key, { left: a.left, top: a.top, right: a.right, bottom: a.bottom });
 }
 
-/** The picture graded (once per picture per grade). */
+/**
+ * The picture graded, strip by strip: only the rows a graded glass actually
+ * draws from (rows y0 .. y1, canvas px) are graded, each strip once per
+ * picture per grade. Grading the whole picture (a whole-page picture on a
+ * phone, twice: the tab bar's bar and selection grades) took far longer than
+ * the capture itself and froze the page after every new picture
+ * (2026-12-25, the showcase on an iPhone). The rest is the ungraded copy,
+ * which nothing graded draws from.
+ */
+const BAND = 256; // canvas rows per strip
 let gradedFor = -1;
-const graded = new Map();
-function gradedPicture(grade) {
+const graded = new Map(); // grade name → { canvas, ctx, curve, done }
+function gradedPicture(grade, y0, y1) {
+  const src = snapshot.canvas;
   if (gradedFor !== snapshot.version) {
     graded.clear();
     gradedFor = snapshot.version;
   }
   let g = graded.get(grade.name);
-  if (!g) graded.set(grade.name, (g = gradeCanvas(snapshot.canvas, grade)));
-  return g;
+  if (!g) {
+    const canvas = document.createElement('canvas');
+    canvas.width = src.width;
+    canvas.height = src.height;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(src, 0, 0);
+    g = { canvas, ctx, curve: curveOf(grade.points), done: new Uint8Array(Math.ceil(src.height / BAND)) };
+    graded.set(grade.name, g);
+  }
+  const a = Math.max(0, Math.floor(y0 / BAND));
+  const b = Math.min(g.done.length - 1, Math.floor(y1 / BAND));
+  for (let i = a; i <= b; i++) {
+    if (g.done[i]) continue;
+    gradeRows(g.ctx, i * BAND, Math.min(BAND, src.height - i * BAND), grade, g.curve);
+    g.done[i] = 1;
+  }
+  return g.canvas;
 }
 
 // =============================================================================
