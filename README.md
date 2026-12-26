@@ -4,9 +4,10 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-0a84ff)](LICENSE)
 [![Live demo](https://img.shields.io/badge/demo-live-0a84ff)](https://ricosuavedev.github.io/glassparency/)
 
-Apple-style **Liquid Glass** for the web: glass that really refracts the page (WebGL, and live SVG filters in
-Chromium), squircle rims, specular light, liquid morphing, light/dark themes and an automatic CSS fallback. React
-components and hooks, a one-file script for any site, and a `<glass-ui>` element for any framework.
+Apple's iOS 27 **Liquid Glass** for the web: a WebGL 2 engine that really refracts the page, controls measured
+from their SwiftUI twins (buttons, switches, sliders, tab bars, menus, sheets, alerts…), light and dark themes and an
+automatic CSS fallback. React components, plus a one-file script for any site, a `<glass-ui>` element, Vue, Svelte
+and Tailwind.
 
 **[See it live →](https://ricosuavedev.github.io/glassparency/)**
 
@@ -31,14 +32,15 @@ components and hooks, a one-file script for any site, and a `<glass-ui>` element
 **npm** (React 19 apps, or any bundler):
 
 ```bash
-npm install glassparency react react-dom three @react-three/fiber @react-three/drei
+npm install glassparency react react-dom
 ```
 
 ```jsx
-import { GlassProvider, Glass } from 'glassparency';
+import { GlassProvider, GlassButton, GlassSwitch } from 'glassparency';
 
 <GlassProvider>
-  <Glass as="button" group="buttonPrimary">Save</Glass>
+  <GlassButton buttonStyle="glassProminent">Save</GlassButton>
+  <GlassSwitch defaultChecked />
 </GlassProvider>
 ```
 

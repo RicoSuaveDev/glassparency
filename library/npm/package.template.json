@@ -110,7 +110,8 @@
     "media",
     "README.md",
     "CHANGELOG.md",
-    "LICENSE"
+    "LICENSE",
+    "LICENSE-liquid-glass"
   ],
   "sideEffects": [
     "*.css",
