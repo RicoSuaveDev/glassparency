@@ -1,5 +1,14 @@
 # Changelog
 
+## 2.0.1 — 2026-12-25
+
+- Faster on phones: the page picture the glass refracts is taken at 1x in the mobile layout (snapshot.mobileScale now defaults to snapshot.scale, was 2), and a whole-page picture covers at most 4096 CSS px of page. About a quarter of the capture work. Set snapshot.mobileScale to 2 for the old picture.
+- Faster on phones: material grades (the tab bar's colour curves) recolour only the strips of the page picture that graded glass draws from, once per picture, instead of the whole picture twice after every capture.
+- Faster on phones: a phone's browser bar sliding in or out (a height-only resize) no longer retakes the page picture while the current one still covers the glass.
+- New: [data-glass-in-picture] also works on an ancestor. Every glass inside it stays in the page picture, so other glass (a nav bar) refracts those controls and their labels as they scroll under it. Each glass still never sees itself.
+- New: a [data-glass-backdrop] element inside an ancestor with clip-path is drawn only inside that ancestor. A photo pinned to the window with position: fixed and shown through a clipped window now refracts correctly, on iOS too, where background-attachment: fixed is laid out against the whole page; glass elsewhere on the page no longer shows it.
+- Fixed: GlassTabBar inside a CSS-scaled container (fitted into a narrow phone column) picks the tab under your finger; the drag read screen px as bar px.
+
 ## 2.0.0 — 2026-12-25
 
 - Glassparency 2.0: Apple's iOS 27 Liquid Glass in the browser, drawn by a new WebGL 2 engine (based on bilalgursen/liquid-glass, MIT). Each glass is drawn inside its own element and refracts a shared picture of the page.

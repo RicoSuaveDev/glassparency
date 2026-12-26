@@ -1,7 +1,7 @@
 {
   "$comment": "Template for the published package.json. build.mjs copies it into the build folder (minus this comment). The release script (scripts/glass-release.sh) bumps \"version\" here. To rename the package, change \"name\" (check it is free first: npm view <name>).",
   "name": "glassparency",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "description": "Apple's iOS 27 Liquid Glass for the web: a WebGL 2 engine that refracts the real page, controls matched to their SwiftUI twins, light and dark themes, and an automatic CSS fallback. React components, plus plain JS, a script tag, Vue, Svelte and Tailwind.",
   "keywords": [
     "liquid-glass",
