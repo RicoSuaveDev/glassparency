@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- New: glassPerf in "glassparency/devtools" — the engine's frame-phase timers (measure, paint, mirror, upload, draw, copy, frame; views drawn / skipped, uploads, GPU ms where the browser has a GPU timer query, page-picture durations, long tasks) and an on-page HUD (glassPerf.showHud()). Off until started; while off each hook is one flag check.
+- New (repository): bench.html, a fixed benchmark page (idle, scroll, move, springs, churn scenarios; ?n= glasses, ?auto=1) that compares each run with the last one or a pinned baseline.
+
 ## 2.0.1 — 2026-12-25
 
 - Faster on phones: the page picture the glass refracts is taken at 1x in the mobile layout (snapshot.mobileScale now defaults to snapshot.scale, was 2), and a whole-page picture covers at most 4096 CSS px of page. About a quarter of the capture work. Set snapshot.mobileScale to 2 for the old picture.

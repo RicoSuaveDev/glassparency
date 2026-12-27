@@ -42,3 +42,40 @@ export declare const glassStats: {
  * itself). Resolves with how many canvases were lost.
  */
 export declare function loseGlassContext(opts?: { restoreAfter?: number | null }): Promise<number>;
+
+/** One phase's numbers over the engine frames of a summary (ms per engine frame). */
+export interface GlassPerfStat { n: number; avg: number; p50: number; p95: number; max: number; sum: number }
+export type GlassPerfPhase = 'measure' | 'paint' | 'mirror' | 'upload' | 'draw' | 'copy' | 'frame';
+export interface GlassPerfSummary {
+  /** Engine frames recorded. */
+  frames: number;
+  phases: Record<GlassPerfPhase, GlassPerfStat>;
+  /** GPU ms per engine frame; null where the browser has no EXT_disjoint_timer_query_webgl2. */
+  gpu: GlassPerfStat | null;
+  views: number;
+  skipped: number;
+  uploads: number;
+  texels: number;
+  /** Page pictures (wall-clock ms each). */
+  snapshots: GlassPerfStat;
+  /** Main-thread tasks over 50 ms (Long Animation Frames / Long Tasks, where available). */
+  long: GlassPerfStat;
+}
+/**
+ * 2.1: the engine's frame-phase timers (off until started) and an on-page HUD.
+ * `measure` layout reads · `paint` the 2D picture of what is behind the glass · `mirror` the rim's
+ * picture of the surroundings · `upload` canvas -> texture · `draw` GL calls · `copy` GL canvas ->
+ * the glass's own canvas (waits for the GPU, so queued GPU time shows up here) · `frame` the lot.
+ */
+export declare const glassPerf: {
+  start(): void;
+  stop(): void;
+  reset(): void;
+  /** @param since performance.now() ms; 0 = everything recorded */
+  summary(since?: number): GlassPerfSummary;
+  readonly data: { frames: object[]; snapshots: { at: number; ms: number }[]; long: { at: number; ms: number }[]; renderer: string; gpuTimer: boolean };
+  readonly recording: boolean;
+  frameMeter(): { start(): void; stop(): void; reset(): void; since(t: number): number[] };
+  showHud(opts?: { corner?: 'top-right' | 'top-left' | 'bottom-right' | 'bottom-left' }): void;
+  hideHud(): void;
+};

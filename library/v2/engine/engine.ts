@@ -34,6 +34,10 @@
 //      the page from its OWN edge (theirs bent it from the body's, which shows
 //      as streaks once a droplet is as big as a button: the morph, where each
 //      droplet is a whole glass circle). Without droplets nothing changes.
+//  14. perf: frame-phase timers (./perf.js), each hook one `if (perf.on)` check:
+//      measure / paint / mirror / upload / draw / copy per engine frame, the
+//      views drawn and skipped, the uploads, and the GPU time where the browser
+//      has EXT_disjoint_timer_query_webgl2. Off = nothing recorded.
 // =============================================================================
 // Liquid Glass engine — one shared WebGL2 context that draws every glass surface on the
 // page and copies each result into the surface's own 2D <canvas>, so a page full of
@@ -52,6 +56,9 @@
 //
 // COPY THIS FILE VERBATIM. Do not rewrite or "simplify" the shader: the look comes
 // from the exact constants below. MIT — https://github.com/bilalgursen/liquid-glass
+
+// GP2 change 14: frame-phase timers
+import { perf, perfAdd, perfFrameEnd, perfFrameStart, perfGpuTimer } from './perf.js'
 
 export type Rgb = [number, number, number]
 export type Rgba = [number, number, number, number]
@@ -2076,6 +2083,7 @@ function createEngine(): GlassEngine | null {
   const glCanvas = document.createElement('canvas')
   const gl = glCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false })
   if (!gl) return null
+  const gpuTimer = perfGpuTimer(gl) // GP2 change 14
   const compile = (type: number, src: string) => {
     const s = gl.createShader(type)
     if (!s) return null
@@ -2155,6 +2163,7 @@ function createEngine(): GlassEngine | null {
    * takes once it is flipped, as these are.)
    */
   const upload = (to: Picture, from: HTMLCanvasElement, mipmapped: boolean, part?: Part | null): Part | null => {
+    const tUp = perf.on ? performance.now() : 0 // GP2 change 14
     const w = from.width
     const h = from.height
     if (room(to, w, h, mipmapped)) part = null
@@ -2179,6 +2188,12 @@ function createEngine(): GlassEngine | null {
       gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, from)
     }
     if (mipmapped) gl.generateMipmap(gl.TEXTURE_2D)
+    if (perf.on) {
+      // GP2 change 14
+      perfAdd('upload', tUp)
+      perf.cur.uploads++
+      perf.cur.texels += part ? part.w * part.h : w * h
+    }
     return part ?? null
   }
   const back = layer()
@@ -3125,7 +3140,9 @@ function createEngine(): GlassEngine | null {
    * `lightOnly`: only the light moved; the page's picture is kept too while the pointer is not near (POINTER_NEAR).
    */
   const draw = (v: GlassView, refresh: boolean, repaint: boolean, read?: GlassLens | null, kept = false, lightOnly = false) => {
+    const tLens = perf.on ? performance.now() : 0 // GP2 change 14
     const m = read !== undefined ? read : v.lens(refresh)
+    if (perf.on) perfAdd('measure', tLens)
     let on = shown.get(v)
     if (!on) shown.set(v, (on = { sent: [], box: '' }))
     if (!m || m.width < 2 || m.height < 2) {
@@ -3208,7 +3225,9 @@ function createEngine(): GlassEngine | null {
           l.front.ctx!.setTransform(dpr, 0, 0, dpr, 0, 0)
         }
         // A painter that says nothing changed keeps the textures it already has.
+        const tPaint = perf.on ? performance.now() : 0 // GP2 change 14
         fresh = r.paint(l.back.ctx!, (l.front ?? front).ctx!) === false && sized && held
+        if (perf.on) perfAdd('paint', tPaint)
         if (!fresh) {
           layers = l
           p.w = devW
@@ -3308,7 +3327,9 @@ function createEngine(): GlassEngine | null {
         c.setTransform(1, 0, 0, 1, 0, 0)
         c.clearRect(0, 0, aw, ah)
         c.setTransform(AROUND_SCALE, 0, 0, AROUND_SCALE, reach * AROUND_SCALE, reach * AROUND_SCALE)
+        const tMirror = perf.on ? performance.now() : 0 // GP2 change 14
         f.paint(c, reach)
+        if (perf.on) perfAdd('mirror', tMirror)
         picture = a
         // A picture of the same place that shows something new does not take the old one's place
         // at once (MIRROR.fade). One taken during a fade is where that fade now ends: the rim
@@ -3545,7 +3566,10 @@ function createEngine(): GlassEngine | null {
       set(NEAR_PAIR[i], near![i * NEAR_VALUES + NEAR_VALUES - 2], near![i * NEAR_VALUES + NEAR_VALUES - 1])
     }
     // The same layers and the same uniforms as the frame on the canvas: nothing to draw.
-    if (fresh && on.sent.length === sent.length && sent.every((value, i) => value === on.sent[i])) return
+    if (fresh && on.sent.length === sent.length && sent.every((value, i) => value === on.sent[i])) {
+      if (perf.on) perf.cur.skipped++ // GP2 change 14
+      return
+    }
     on.sent = sent.slice()
     // The shared GL canvas only grows; each view is drawn into its bottom-left corner.
     if (glCanvas.width < devW || glCanvas.height < devH) {
@@ -3592,6 +3616,7 @@ function createEngine(): GlassEngine | null {
       gl.activeTexture(gl.TEXTURE2)
     }
     send()
+    const tDraw = perf.on ? performance.now() : 0 // GP2 change 14
     // The frost's own pass (FROST_PASS): on large, softly frosted glass the frost is drawn first,
     // into a smaller picture that the glass then reads.
     const sigma = r && !blob?.material ? Math.max(0, r.blur ?? 0) * Math.min(1, Math.max(0.05, k.frostEdge ?? 1)) * dpr : 0
@@ -3635,6 +3660,12 @@ function createEngine(): GlassEngine | null {
       gl.scissor(only.x, devH - only.y - only.h, only.w, only.h)
     }
     gl.drawArrays(gl.TRIANGLES, 0, 3)
+    // GP2 change 14: draw = the GL calls above; copy = from here to the canvas (the supersample resolve included)
+    const tCopy = perf.on ? performance.now() : 0
+    if (perf.on) {
+      perfAdd('draw', tDraw)
+      perf.cur.views++
+    }
     v.ctx.clearRect(0, 0, canW, canH)
     if (resolve) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null)
@@ -3649,6 +3680,7 @@ function createEngine(): GlassEngine | null {
       if (only) gl.disable(gl.SCISSOR_TEST)
       gl.viewport(0, 0, devW, devH)
       v.ctx.drawImage(glCanvas, c.x, glCanvas.height - canH + c.y, c.w, c.h, c.x, c.y, c.w, c.h)
+      if (perf.on) perfAdd('copy', tCopy) // GP2 change 14
       v.drawn?.()
       return
     }
@@ -3666,6 +3698,7 @@ function createEngine(): GlassEngine | null {
     } else if (only) {
       v.ctx.drawImage(glCanvas, only.x, glCanvas.height - devH + only.y, only.w, only.h, only.x, only.y, only.w, only.h)
     } else v.ctx.drawImage(glCanvas, 0, glCanvas.height - devH, devW, devH, 0, 0, devW, devH)
+    if (perf.on) perfAdd('copy', tCopy) // GP2 change 14
     v.drawn?.()
   }
 
@@ -3701,6 +3734,12 @@ function createEngine(): GlassEngine | null {
   const frame = (now: number) => {
     raf = 0
     if (dead) return
+    // GP2 change 14: this frame's timers (ended at the bottom of frame)
+    const timed = perf.on
+    if (timed) {
+      perfFrameStart()
+      gpuTimer.begin()
+    }
     const dt = last ? Math.min((now - last) / 1000, 1 / 30) : 1 / 60
     last = now
     const still = reduced.matches
@@ -3775,7 +3814,9 @@ function createEngine(): GlassEngine | null {
     }
     if (melting && (due.length || regroup)) {
       const lensOf = new Map<GlassView, GlassLens | null>()
+      const tLens = perf.on ? performance.now() : 0 // GP2 change 14
       for (const d of due) lensOf.set(d.v, d.v.lens(d.refresh))
+      if (perf.on) perfAdd('measure', tLens)
       const { changed, regrouped } = cohere(lensOf)
       // A button whose neighbours moved is drawn again too; one that melts into other glass now (or
       // no longer) paints what lies behind it again, leaving that glass out (or taking it back in).
@@ -3811,6 +3852,7 @@ function createEngine(): GlassEngine | null {
     // A fade of the surroundings asks for the next frame and for nothing else: it is no motion on
     // the page, and no picture waits for it to end.
     if (turning.size || waiting) wake()
+    if (timed) gpuTimer.end(perfFrameEnd()) // GP2 change 14
   }
   const wake = () => {
     if (!raf && !dead) raf = requestAnimationFrame(frame)

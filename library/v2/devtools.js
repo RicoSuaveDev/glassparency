@@ -12,3 +12,6 @@
 import './legacy/index.js';
 
 export * from './legacy/devtools.js';
+
+// 2.1: frame-phase timers and the perf HUD (./perfHud.js)
+export { glassPerf } from './perfHud.js';

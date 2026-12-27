@@ -34,6 +34,7 @@
 import { getGlassTheme, getGlobal, glassRoot, subscribeConfig } from './config';
 import { allEntries, getEntry, isFloatingGlass, placement, requestRender, stats } from './registry';
 import { pausedWhileHidden, subscribeGlassPower } from './power';
+import { perfSnapshot } from '../engine/perf.js';
 
 /**
  * Latest picture:
@@ -478,6 +479,7 @@ async function take() {
     snapshot.version += 1;
     stats.snapshots += 1;
     stats.lastSnapshotMs = Math.round(performance.now() - t0);
+    perfSnapshot(performance.now() - t0); // 2.1: the perf HUD / benchmark (engine/perf.js)
     stats.lastSnapshotAt = Date.now();
     listeners.forEach((fn) => fn());
     requestRender();

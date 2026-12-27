@@ -1,0 +1,82 @@
+/* Glassparency benchmark page (bench.html). Fixed content: no images, no web fonts,
+   so every device and every run draws the same page. */
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  font: 16px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+  color: #111;
+  background: #f4f4f6;
+}
+
+/* The page the glass refracts */
+#bench-root { position: relative; }
+.bench-block {
+  min-height: 420px;
+  padding: 48px 6vw;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 24px;
+  align-content: start;
+}
+.bench-block h2 { grid-column: 1 / -1; font-size: 44px; line-height: 1.05; margin: 0; letter-spacing: -0.02em; }
+.bench-block p { margin: 0; font-size: 15px; }
+.bench-tile {
+  height: 140px;
+  border-radius: 18px;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  font-size: 28px;
+  color: #fff;
+}
+.bench-ticker { font: 700 64px/1 ui-monospace, Menlo, monospace; grid-column: 1 / -1; }
+
+/* The glass, fixed over the page (the costly case: what is under it changes as the page scrolls) */
+.bench-glass-layer { position: fixed; inset: 0; pointer-events: none; z-index: 10; }
+.bench-glass-layer > * { pointer-events: auto; }
+.bench-lens { position: absolute; width: 96px; height: 96px; }
+.bench-pill { position: absolute; width: 180px; height: 56px; }
+.bench-switches {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 14px;
+  padding: 10px 16px;
+  z-index: 11;
+}
+
+/* The control panel (never in the page picture: data-glass-ignore) */
+.bench-panel {
+  position: fixed;
+  left: 8px;
+  top: 8px;
+  z-index: 2147483646;
+  width: min(560px, calc(100vw - 16px));
+  max-height: calc(100vh - 16px);
+  overflow: auto;
+  background: rgba(16, 16, 18, 0.9);
+  color: #eee;
+  font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace;
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.bench-panel.collapsed .bench-body { display: none; }
+.bench-panel button, .bench-panel select, .bench-panel input {
+  font: inherit;
+  color: #111;
+  background: #ddd;
+  border: 0;
+  border-radius: 5px;
+  padding: 3px 8px;
+  margin: 2px 4px 2px 0;
+}
+.bench-panel button:disabled { opacity: 0.5; }
+.bench-panel table { border-collapse: collapse; width: 100%; margin-top: 6px; }
+.bench-panel td, .bench-panel th { padding: 2px 6px 2px 0; text-align: right; white-space: nowrap; }
+.bench-panel td:first-child, .bench-panel th:first-child { text-align: left; }
+.bench-panel th { opacity: 0.6; font-weight: 400; }
+.bench-panel .better { color: #6ee787; }
+.bench-panel .worse { color: #ff8080; }
+.bench-panel .muted { opacity: 0.6; }

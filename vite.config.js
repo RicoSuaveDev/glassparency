@@ -35,5 +35,9 @@ export default defineConfig({
         ],
     dedupe: ['react', 'react-dom', '@zumer/snapdom'],
   },
-  build: { chunkSizeWarningLimit: 1100 },
+  build: {
+    chunkSizeWarningLimit: 1100,
+    // bench.html: the fixed benchmark page (src/bench/), published next to the demo
+    rollupOptions: { input: { main: fileURLToPath(new URL('./index.html', import.meta.url)), bench: fileURLToPath(new URL('./bench.html', import.meta.url)) } },
+  },
 });
