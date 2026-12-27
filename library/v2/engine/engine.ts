@@ -34,6 +34,12 @@
 //      the page from its OWN edge (theirs bent it from the body's, which shows
 //      as streaks once a droplet is as big as a button: the morph, where each
 //      droplet is a whole glass circle). Without droplets nothing changes.
+//  23. page-fixed live layers composited once per margin: when every live layer behind a sliding
+//      backdrop is fixed to the page (LiveLayer.page: the capture engine's bands), the base and
+//      the layers are composited once into a texture the size of the whole slide (margins
+//      included) and the glass slides over it like any sliding backdrop; composited again only
+//      when the base is painted again or a layer is added, dropped or has a new version. Before,
+//      every glass composited (and rebuilt mipmaps) on every frame it moved.
 //  22. backdrop canvases in CPU memory (touch devices): the 2D canvases the backdrop is painted
 //      into are made with willReadFrequently. Safari draws a 2D canvas on the GPU, and an upload of
 //      one to WebGL first waits for that drawing: 20 ms and more for a few kB while scrolling
@@ -89,6 +95,12 @@ export type LiveLayer = {
   uv?: { u0: number; v0: number; u1: number; v1: number }
   clip?: { x: number; y: number; w: number; h: number; r: number }
   alpha?: number
+  /**
+   * GP2 change 23: the layer is fixed to the page (a captured band): it moves only as the page
+   * scrolls, so with a sliding backdrop it is composited once into the slide's texture, margins and
+   * all, and slid with it, not composited again on every frame.
+   */
+  page?: boolean
 }
 export type Rgba = [number, number, number, number]
 
@@ -2436,7 +2448,7 @@ function createEngine(): GlassEngine | null {
     return soft > 0 ? clamp(Math.floor(Math.log2(soft * 0.8) - 0.5), 0, BACK_SKIP.most) : 0
   }
   /** `held`: what of the page's picture its texture holds (refraction.part), null = all of it. */
-  type Painted = { back: Picture; front: Picture; w: number; h: number; skip: number; at: number; held: Part | null; near: number; base?: Picture; sl?: Slid | null; mv?: Motion; keyRuns?: number; win?: Picture; slw?: Slid | null; mvw?: Motion; winRuns?: number }
+  type Painted = { back: Picture; front: Picture; w: number; h: number; skip: number; at: number; held: Part | null; near: number; base?: Picture; sl?: Slid | null; mv?: Motion; keyRuns?: number; win?: Picture; slw?: Slid | null; mvw?: Motion; winRuns?: number; composed?: string }
   /**
    * GP2 change 18: a sliding backdrop (refraction.slide) as last painted: its key, where the canvas
    * was (viewport CSS px) and the window's scroll then, the margins painted past the canvas, the
@@ -3526,6 +3538,8 @@ function createEngine(): GlassEngine | null {
     const liveOn = !!(liveLayers && liveLayers.length && composerOf())
     // GP2 change 18: a backdrop that slides (refraction.slide)
     const slide = r?.slide && !part && !fronted ? r.slide() : null
+    // GP2 change 23: every live layer fixed to the page: composited into the whole slide, once
+    const pageLive = liveOn && !!slide && liveLayers!.every((l) => l.page)
     /** Where the content behind the glass has moved since the sliding backdrop was painted (CSS px). */
     let slidX = 0
     let slidY = 0
@@ -3852,7 +3866,7 @@ function createEngine(): GlassEngine | null {
     set('uFrost', r?.frost ?? 0)
     // GP2 change 18: a sliding backdrop: where the canvas is in its texture, and its density
     const q = p?.sl
-    if (q && liveOn) {
+    if (q && liveOn && !pageLive) {
       // (composited into a texture the canvas's size: slid there; uLiveSlide is no real uniform,
       // it makes a frame that slid differ from the last)
       set('uBackSkip', q.skip + Math.log2(dpr / q.bd))
@@ -4097,11 +4111,33 @@ function createEngine(): GlassEngine | null {
       }
       // GP2 change 18: a sliding base is cut to the canvas as it is composited
       const q = p.sl
+      if (pageLive && q && p.base?.w) {
+        // GP2 change 23: the layers where they are in the slide's texture (the canvas's top-left is
+        // at (q.l - slidX, q.t - slidY) in it); composited again only when that or the base changed
+        // (edges on whole pixels of the texture: layers side by side meet without a seam)
+        const kx = p.base.w / q.tw
+        const ky = p.base.h / q.th
+        const sn = (v: number, k: number) => Math.round(v * k) / k
+        const placed = liveLayers.map((l) => {
+          const x0 = sn(l.dst.x + q.l - slidX, kx)
+          const y0 = sn(l.dst.y + q.t - slidY, ky)
+          return { ...l, dst: { x: x0, y: y0, w: sn(l.dst.x + q.l - slidX + l.dst.w, kx) - x0, h: sn(l.dst.y + q.t - slidY + l.dst.h, ky) - y0 } }
+        })
+        let sig = `${p.base.tex ? 1 : 0}:${q.tw}x${q.th}`
+        for (const l of placed) sig += `|${l.version}@${Math.round(l.dst.x * 2)},${Math.round(l.dst.y * 2)},${Math.round(l.dst.w * 2)},${Math.round(l.dst.h * 2)}`
+        if (layers || p.composed !== sig || !p.back.tex) {
+          if (composeInto(p.back, gl.TEXTURE0, placed, p.base.w, p.base.h, q.tw, p.base.tex)) p.composed = sig
+          else gl.bindTexture(gl.TEXTURE_2D, p.back.tex ?? blank.back)
+          gl.viewport(0, 0, devW, devH)
+        } else gl.bindTexture(gl.TEXTURE_2D, p.back.tex)
+      } else {
+      p.composed = undefined
       const bw = q ? Math.max(2, Math.ceil((curW * q.bd) / 2 ** q.skip)) : p.base?.w || 0
       const bh = q ? Math.max(2, Math.ceil((curH * q.bd) / 2 ** q.skip)) : p.base?.h || 0
       const baseUv = q ? { u0: (q.l - slidX) / q.tw, v0: (q.t - slidY) / q.th, u1: (q.l - slidX + curW) / q.tw, v1: (q.t - slidY + curH) / q.th } : undefined
       if (!(bw && bh && p.base?.w && composeLive(p, liveLayers, bw, bh, m.width, baseUv))) gl.bindTexture(gl.TEXTURE_2D, p.back.tex ?? blank.back)
       gl.viewport(0, 0, devW, devH)
+      }
     } else if (p && layers) p.held = upload(p.back, layers.back.canvas, true, part, true)
     else gl.bindTexture(gl.TEXTURE_2D, p?.back.tex ?? blank.back)
     // GP2 change 18: the window's texture of a split sliding backdrop

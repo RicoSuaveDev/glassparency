@@ -18,7 +18,7 @@
  */
 import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { GLASS_VERSION, GlassButton, GlassEffect, GlassProvider, requestGlassRender, useGlass } from 'glassparency';
+import { GLASS_VERSION, GlassButton, GlassEffect, GlassProvider, requestGlassRender, setGlassPresentMode, useGlass } from 'glassparency';
 // ?perf=1: the frame-phase HUD (glassPerf), top right — for checking frame rates on a phone
 if (typeof window !== 'undefined' && new URLSearchParams(location.search).get('perf') === '1') import('glassparency/devtools').then((m) => m.glassPerf.showHud());
 // ?bands=0 / ?bands=1: the capture engine's page bands off / on (default: on touch devices only)
@@ -27,6 +27,8 @@ if (typeof window !== 'undefined' && /^[01]$/.test(new URLSearchParams(location.
 if (typeof window !== 'undefined' && /^[01]$/.test(new URLSearchParams(location.search).get('double') || '')) window.__glassDouble = new URLSearchParams(location.search).get('double') === '1';
 // ?cpu=0 / ?cpu=1: the backdrop and band canvases in CPU memory off / on (default: on touch devices)
 if (typeof window !== 'undefined' && /^[01]$/.test(new URLSearchParams(location.search).get('cpu') || '')) window.__glassCpuCanvas = new URLSearchParams(location.search).get('cpu') === '1';
+// ?present=copy|bitmap|auto: how frames reach each glass's canvas (engine GP2 change 17), to compare
+if (typeof window !== 'undefined' && new URLSearchParams(location.search).get('present')) setGlassPresentMode(new URLSearchParams(location.search).get('present'));
 // ?scale=2: capture at 2x on touch devices (default 1x), to compare
 if (typeof window !== 'undefined' && new URLSearchParams(location.search).get('scale')) window.__glassScale = Number(new URLSearchParams(location.search).get('scale')) || 1;
 // ?autoscroll=1: scroll the page down and back for 6 s (1.2 px/ms) and log what it cost; with
@@ -41,6 +43,10 @@ if (AUTOSCROLL === '1' || AUTOSCROLL === 'touch') {
     console.info('[autoscroll] recording 6 s');
     glassPerf.start();
     const c0 = { ...window.__glassCapture?.stats };
+    const triggers = { animationstart: 0, transitionrun: 0 };
+    const countT = (e) => (triggers[e.type] += 1);
+    document.addEventListener('animationstart', countT, true);
+    document.addEventListener('transitionrun', countT, true);
     const intervals = [];
     const stamps = [];
     const capMs = []; // the capture engine's walk + paint ms between frames
@@ -74,15 +80,19 @@ if (AUTOSCROLL === '1' || AUTOSCROLL === 'touch') {
       requestAnimationFrame(step);
     });
     const s = glassPerf.summary(t0);
+    document.removeEventListener('animationstart', countT, true);
+    document.removeEventListener('transitionrun', countT, true);
     const c1 = window.__glassCapture?.stats || {};
     const sorted = [...intervals].sort((a, b) => a - b);
     const q = (p) => Math.round(sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] * 10) / 10;
     const out = {
-      ua: `showcase-${AUTOSCROLL === 'touch' ? 'touch' : 'auto'}-bands${window.__glassBands ?? 'auto'}-x${window.__glassScale ?? 1}-dbl${window.__glassDouble ?? 'auto'}-cpu${window.__glassCpuCanvas ?? 'auto'}-${navigator.userAgent}`,
+      ua: `showcase-${AUTOSCROLL === 'touch' ? 'touch' : 'auto'}-bands${window.__glassBands ?? 'auto'}-x${window.__glassScale ?? 1}-dbl${window.__glassDouble ?? 'auto'}-cpu${window.__glassCpuCanvas ?? 'auto'}-p${new URLSearchParams(location.search).get('present') || 'auto'}-${navigator.userAgent}`,
       fps: Math.round((1000 * intervals.length) / intervals.reduce((a, b) => a + b, 0) * 10) / 10,
       frameP50: q(0.5),
       frameP95: q(0.95),
       frameMax: Math.round(Math.max(...intervals)),
+      triggers,
+      views: s.frames ? Math.round((s.views / s.frames) * 10) / 10 : 0,
       engineFrameAvg: Math.round(s.phases.frame.avg * 100) / 100,
       uploadAvg: Math.round(s.phases.upload.avg * 100) / 100,
       paintAvg: Math.round(s.phases.paint.avg * 100) / 100,

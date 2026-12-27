@@ -60,10 +60,23 @@ function start() {
   });
 }
 
-/** One sample of every element, on the next frame. */
+/**
+ * One sample of every element, on the first frame the page is not scrolling. A sample walks the
+ * DOM under each label and reads pixels back (getImageData), which makes Safari finish its canvas
+ * drawing: done on every scrolled frame it stalled the scroll (the colour holds meanwhile; it has
+ * hysteresis anyway). "Not scrolling" is judged frame by frame, no timer.
+ */
+let lastX = NaN;
+let lastY = NaN;
 function schedule() {
   if (timer) return;
-  timer = requestAnimationFrame(() => {
+  timer = requestAnimationFrame(function tick() {
+    if (window.scrollX !== lastX || window.scrollY !== lastY) {
+      lastX = window.scrollX;
+      lastY = window.scrollY;
+      timer = requestAnimationFrame(tick);
+      return;
+    }
     timer = 0;
     sampleAll();
   });
@@ -87,10 +100,17 @@ function sampleAll() {
     ctx = canvas.getContext('2d', { willReadFrequently: true });
   }
   const bg = pageColour();
+  // every box read first, the colours written last: a write between reads made the browser lay the
+  // page out again for each element
+  const todo = [];
   for (const [el, e] of els) {
     if (!el.isConnected) continue;
     const r = el.getBoundingClientRect();
     if (r.width < 1 || r.height < 1 || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
+    todo.push([el, e, r]);
+  }
+  const out = [];
+  for (const [el, e, r] of todo) {
     // the inner 60 % x 60 % (where the text is: 1.5.3 averageUnder)
     const iw = r.width * 0.6;
     const ih = r.height * 0.6;
@@ -109,8 +129,9 @@ function sampleAll() {
       B += d[i + 2];
     }
     const n = d.length / 4;
-    applyAutoText(el, e.p, [R / n, G / n, B / n]);
+    out.push([el, e.p, [R / n, G / n, B / n]]);
   }
+  for (const [el, p, rgb] of out) applyAutoText(el, p, rgb);
 }
 
 /**

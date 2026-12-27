@@ -710,20 +710,24 @@ export function createCapture(options = {}) {
     r.stats = { items: items.length, segments: segs.length, paintMs: performance.now() - t0 };
   }
 
-  /** A band region as GPU layers: each band where the page has it now, edges on whole device px. */
+  /**
+   * A band region as GPU layers: each band where the page has it now (exact: the compositor puts
+   * the edges on whole pixels of what it composites into), marked `page` (fixed to the page: a
+   * compositor with a sliding backdrop composites them once and slides them with it). All the
+   * bands kept round the target, so a backdrop painted with wide margins has them there too.
+   */
   function bandLayersOf(r, box) {
     syncRegion(r);
     if (!r.bx) return null;
-    const k = r.scale || scaleOf();
     const B = r.bandH;
-    const x0 = Math.round((r.bx.x0 - window.scrollX - box.left) * k) / k;
-    const x1 = Math.round((r.bx.x1 - window.scrollX - box.left) * k) / k;
-    const top = (i) => Math.round((i * B - window.scrollY - box.top) * k) / k;
+    const x0 = r.bx.x0 - window.scrollX - box.left;
+    const w = r.bx.x1 - r.bx.x0;
+    const lo = Math.min(r.need0, r.keep0 ?? r.need0) - 1;
+    const hi = Math.max(r.need1, r.keep1 ?? r.need1) + 1;
     const out = [];
     for (const [i, b] of r.bands) {
-      if (!b.canvas || i < r.need0 - 1 || i > r.need1 + 1) continue;
-      const y0 = top(i);
-      out.push({ source: b.canvas, version: b.version, dst: { x: x0, y: y0, w: x1 - x0, h: top(i + 1) - y0 } });
+      if (!b.canvas || i < lo || i > hi) continue;
+      out.push({ source: b.canvas, version: b.version, page: true, dst: { x: x0, y: i * B - window.scrollY - box.top, w, h: B } });
     }
     return out;
   }
