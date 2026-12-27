@@ -189,8 +189,8 @@ export {
   legacyLensOf,
 } from './legacy/index.js';
 
-// EXPERIMENTAL (branch experimental): the selective DOM capture engine as the glass's backdrop.
-// setGlassCaptureEngine('walker') | ('snapshot', the default). Async-safe: the engine loads on first use.
+// 2.1: what the glass refracts. 'walker' (default): the selective DOM capture engine — only what is
+// behind each glass is captured, video / canvas play live. 'snapshot': 2.0's snapDOM page picture.
 export function setGlassCaptureEngine(kind) {
   return import('./engine/pagePicture.js').then((m) => m.setGlassCaptureEngine(kind));
 }

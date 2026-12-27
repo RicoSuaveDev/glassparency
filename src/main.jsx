@@ -18,7 +18,9 @@
  */
 import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { GLASS_VERSION, GlassButton, GlassEffect, GlassProvider, requestGlassRender, reserveSnapshotArea, useGlass } from 'glassparency';
+import { GLASS_VERSION, GlassButton, GlassEffect, GlassProvider, requestGlassRender, reserveSnapshotArea, setGlassCaptureEngine, useGlass } from 'glassparency';
+// ?capture=snapshot: 2.0's snapDOM page picture instead of the capture engine (to compare)
+if (typeof window !== 'undefined' && new URLSearchParams(location.search).get('capture') === 'snapshot') setGlassCaptureEngine('snapshot');
 // The control sizes and styles the docs pages and the home tiles share.
 import './lab/lab.css';
 // "The controls" — the home page's short tour of the common controls.

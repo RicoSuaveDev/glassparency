@@ -33,9 +33,9 @@ const N = Math.max(1, Math.min(120, Number(PARAMS.get('n')) || 12));
 const MS = Math.max(1000, Number(PARAMS.get('ms')) || 5000);
 const AUTO = PARAMS.get('auto') === '1';
 const CSS_ONLY = PARAMS.get('css') === '1';
-// ?capture=walker: the experimental selective capture engine instead of the snapDOM page picture
-const CAPTURE = PARAMS.get('capture') === 'walker' ? 'walker' : 'snapshot';
-if (CAPTURE === 'walker') setGlassCaptureEngine('walker');
+// ?capture=snapshot: 2.0's snapDOM page picture instead of the capture engine (the default since 2.1)
+const CAPTURE = PARAMS.get('capture') === 'snapshot' ? 'snapshot' : 'walker';
+if (CAPTURE === 'snapshot') setGlassCaptureEngine('snapshot');
 // ?grade=cpu: material grades on the CPU (2.0's way) instead of the glass shader
 const GRADE = PARAMS.get('grade') === 'cpu' ? 'cpu' : 'gpu';
 if (GRADE === 'cpu') setGlassGradeMode('cpu');
@@ -237,7 +237,7 @@ const save = (v) => {
   }
 };
 /** Runs are compared only with runs of the same size and renderer. */
-const keyOf = () => `n${N}${CSS_ONLY ? '-css' : ''}${CAPTURE === 'walker' ? '-walker' : ''}${GRADE === 'cpu' ? '-cpugrade' : ''}${LIVE === 'cpu' ? '-cpulive' : ''}${PRESENT !== 'auto' ? `-${PRESENT}` : ''}`;
+const keyOf = () => `n${N}${CSS_ONLY ? '-css' : ''}${CAPTURE === 'snapshot' ? '-snapshot' : ''}${GRADE === 'cpu' ? '-cpugrade' : ''}${LIVE === 'cpu' ? '-cpulive' : ''}${PRESENT !== 'auto' ? `-${PRESENT}` : ''}`;
 
 // --- The page ---------------------------------------------------------------------------------
 function Bench() {
@@ -246,7 +246,7 @@ function Bench() {
   const [switches, setSwitches] = useState(() => Array(SWITCHES).fill(false));
   const [running, setRunning] = useState('');
   const [results, setResults] = useState(null);
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(PARAMS.get('panel') === '0'); // (?panel=0: start folded, for recordings)
   const [store, setStore] = useState(load);
   const [hud, setHud] = useState(false);
   const stopRef = useRef(null);
@@ -439,7 +439,7 @@ function Panel({ running, results, prior, collapsed, setCollapsed, hud, toggleHu
   return (
     <div className={`bench-panel${collapsed ? ' collapsed' : ''}`} data-glass-ignore="">
       <div>
-        <b>Glassparency bench</b> <span className="muted">v{GLASS_VERSION} · n={N} · {MS} ms{CSS_ONLY ? ' · css' : ''}{CAPTURE === 'walker' ? ' · walker' : ''}</span>{' '}
+        <b>Glassparency bench</b> <span className="muted">v{GLASS_VERSION} · n={N} · {MS} ms{CSS_ONLY ? ' · css' : ''}{CAPTURE === 'snapshot' ? ' · snapshot' : ''}</span>{' '}
         <button onClick={() => setCollapsed(!collapsed)}>{collapsed ? 'show' : 'hide'}</button>
       </div>
       <div className="bench-body">

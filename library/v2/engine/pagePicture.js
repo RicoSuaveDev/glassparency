@@ -37,6 +37,8 @@
  */
 import { addGlassPresets, getGlobal as legacyGlobal, glassRoot } from '../legacy/config';
 import { needPicture, reserveSnapshotArea, scheduleSnapshot, setSnapshotNonce, snapshot, startSnapshots, subscribeSnapshot } from '../legacy/snapshot';
+// 2.1: the selective capture engine is the default backdrop (setGlassCaptureEngine below)
+import * as captureModule from '../capture/index.js';
 
 // --- Material grades ----------------------------------------------------------
 // What Apple's glass does to the colour of what is behind it, measured on the
@@ -168,9 +170,15 @@ export function setPictureRoot(el) {
   rootPack = addGlassPresets({ global: { root: '[data-glass-picture-root]' } });
   backdropEls = null;
   for (const fn of before) fn(el);
-  release?.();
-  release = startSnapshots();
+  rootEl = el;
+  startPictures();
   wakeLive();
+}
+let rootEl = null;
+/** (Re)starts what pictures the page: snapDOM's page pictures, or nothing for the capture engine (it walks on demand). */
+function startPictures() {
+  release?.();
+  release = captureEngine === 'snapshot' ? startSnapshots() : () => {};
 }
 
 /** The element the picture is of (1.5.3's glassRoot(); null until set). */
@@ -178,7 +186,8 @@ export const getPictureRoot = () => (release ? glassRoot() : null);
 
 /** The page changed: take a new picture (1.5.3's scheduleSnapshot). */
 export function invalidate() {
-  scheduleSnapshot();
+  if (captureEngine === 'walker') walkerCapture?.invalidate();
+  else scheduleSnapshot();
 }
 
 /**
@@ -195,8 +204,15 @@ export function beforePicture(fn) {
 
 /** Be told when a new picture is ready (1.5.3's subscribeSnapshot). Returns the unsubscribe. */
 export function onPicture(fn) {
-  return subscribeSnapshot(fn);
+  const off = subscribeSnapshot(fn);
+  pictureListeners.add(fn);
+  return () => {
+    off();
+    pictureListeners.delete(fn);
+  };
 }
+// (the capture engine's "new picture": a region walked again because the page under it changed)
+const pictureListeners = new Set();
 // a new picture: the root's DOM may have changed, re-read its backdrop elements
 subscribeSnapshot(() => {
   backdropEls = null;
@@ -306,27 +322,26 @@ export function liveLayersFor(host, box) {
   return r.gpuLayers(box);
 }
 
-// --- EXPERIMENTAL: the selective capture engine (../capture/) ----------------------------------
-// setGlassCaptureEngine('walker'): each glass captures only what is behind it, with the DOM walker
-// (one walk for every glass that needs one, region layers cached, <video> / <canvas> drawn live
-// every frame, no whole-page snapDOM picture). 'snapshot' (default) = the page picture as before.
-let captureEngine = 'snapshot';
+// --- The capture engine (../capture/): the default backdrop since 2.1 ----------------------------
+// 'walker' (default): each glass captures only what is behind it, with the DOM walker (one walk for
+// every glass that needs one, region layers cached, <video> / <canvas> live on the GPU, no
+// whole-page snapDOM picture, snapDOM never loaded). 'snapshot': 2.0's snapDOM page picture.
+// If the capture engine ever throws, the page falls back to 'snapshot' by itself (warned once).
+let captureEngine = 'walker';
 let walkerCapture = null;
-const walkerRegions = new WeakMap(); // glass element -> its capture region
-let walkerModule = null;
+let walkerRegions = new WeakMap(); // glass element -> its capture region
+const walkerModule = captureModule;
 
 export function setGlassCaptureEngine(kind) {
-  captureEngine = kind === 'walker' ? 'walker' : 'snapshot';
-  if (captureEngine === 'walker' && !walkerModule) {
-    import('../capture/index.js').then((m) => {
-      walkerModule = m;
-      backdropChanged();
-    });
-  }
+  const next = kind === 'snapshot' ? 'snapshot' : 'walker';
+  if (next === captureEngine) return;
+  captureEngine = next;
   if (captureEngine !== 'walker' && walkerCapture) {
     walkerCapture.destroy();
     walkerCapture = null;
+    walkerRegions = new WeakMap();
   }
+  if (rootEl) startPictures();
   backdropChanged();
 }
 export const getGlassCaptureEngine = () => captureEngine;
@@ -356,13 +371,25 @@ function walker() {
       return;
     }
     region.seenVersion = region.version;
+    for (const fn of pictureListeners) fn();
     backdropChanged();
   });
   if (typeof window !== 'undefined') window.__glassCapture = walkerCapture; // (experimental: for the bench / devtools)
   return walkerCapture;
 }
 
+let walkerFailed = false;
 function drawBehindWalker(ctx, box, grade, opts, bk) {
+  try {
+    return drawBehindWalkerNow(ctx, box, grade, opts, bk);
+  } catch (err) {
+    if (!walkerFailed) console.warn('glassparency: the capture engine failed; using page pictures (snapDOM) instead', err);
+    walkerFailed = true;
+    setGlassCaptureEngine('snapshot');
+    return bk === null ? null : `bk:${bk}`;
+  }
+}
+function drawBehindWalkerNow(ctx, box, grade, opts, bk) {
   const host = opts.self;
   const cap = walker();
   if (!host || !cap) return bk === null ? null : `bk:${bk}`;
@@ -396,6 +423,14 @@ function drawBehindWalker(ctx, box, grade, opts, bk) {
 export function drawUnder(ctx, box) {
   if (!release) return false;
   drawBackdrop(ctx, box, null);
+  if (captureEngine === 'walker') {
+    // one small walk of just that box, painted straight into ctx. The glass is included, as drawn
+    // (its canvas): the label's colour has to read against the glass as it shows, as 2.0's page
+    // picture (which had the glass canvases in it) gave it.
+    const cap = walker();
+    if (cap && box.width > 0 && box.height > 0) cap.paintArea(ctx, box, { withTargets: false, ignore: '[data-glass-ignore], [data-capture-ignore]' });
+    return true;
+  }
   const s = snapshot;
   if (s.canvas && s.w && s.h) {
     const x = s.x - (window.scrollX - s.scrollX);

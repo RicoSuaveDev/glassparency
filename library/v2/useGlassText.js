@@ -114,7 +114,7 @@ function sampleAll() {
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, SAMPLE_W, SAMPLE_H);
     ctx.setTransform(SAMPLE_W / iw, 0, 0, SAMPLE_H / ih, 0, 0);
-    if (!pp.drawUnder(ctx, { left: r.left + r.width * 0.2, top: r.top + r.height * 0.2 })) return;
+    if (!pp.drawUnder(ctx, { left: r.left + r.width * 0.2, top: r.top + r.height * 0.2, width: iw, height: ih })) return;
     const d = ctx.getImageData(0, 0, SAMPLE_W, SAMPLE_H).data;
     let R = 0;
     let G = 0;

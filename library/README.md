@@ -19,8 +19,9 @@ measured copies of their SwiftUI twins:
 - an automatic CSS fallback wherever WebGL 2 can't run.
 
 Under the hood: one **WebGL 2** engine (based on [bilalgursen/liquid-glass](https://github.com/bilalgursen/liquid-glass),
-MIT) draws every glass inside its own element, refracting a shared picture of the page. No three.js and no
-other 3D library: the only dependency is [snapDOM](https://github.com/zumerlab/snapdom), which takes the picture.
+MIT) draws every glass inside its own element, refracting what is behind it, captured by Glassparency's own
+selective DOM capture engine. No three.js and no other 3D library. ([snapDOM](https://github.com/zumerlab/snapdom)
+is still bundled for the optional page-picture mode.)
 
 Coming from 1.5? Change nothing: every 1.5.3 name still works. See [1.5.3 → 2.0](#153--20).
 
@@ -473,9 +474,12 @@ What this means for your page:
   content.
 - The glass replaces the element's background. Don't paint one of your own on glass elements.
 
-### What the glass refracts: the page picture
-The glass refracts a picture of the page, taken with [snapDOM](https://github.com/zumerlab/snapdom) and retaken
-after the page changes. Glass never sees itself in the picture.
+### What the glass refracts: the capture engine
+Each glass refracts what is behind it, captured by Glassparency's capture engine: one walk of the DOM for all glass,
+keeping only what lies behind each glass. Only the glass a change touches is captured again. Videos and canvases
+behind glass play live (composited on the GPU). Glass never sees itself.
+`setGlassCaptureEngine('snapshot')` switches to 2.0's whole-page picture taken with
+[snapDOM](https://github.com/zumerlab/snapdom); the engine also falls back to it by itself if the capture ever fails.
 - **What is pictured:** the `root` (`<GlassProvider root>` or `global.root`, default: the page).
 - **Left out:** glass elements, and anything you mark `data-glass-ignore` (heavy or private areas).
   Cross-origin images without CORS headers are left out too.

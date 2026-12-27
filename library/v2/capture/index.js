@@ -544,6 +544,17 @@ export function createCapture(options = {}) {
       if (![...regions].some((x) => x.el === r.el)) targets.delete(r.el);
       schedule();
     },
+    /**
+     * Paints what is behind an arbitrary viewport box (CSS px {left, top, width, height}) straight
+     * into ctx, origin = the box's top-left: one small walk, nothing cached (sampling a colour).
+     * o.withTargets: false paints the targets too; o.ignore replaces the ignore selector.
+     */
+    paintArea(ctx, box, o = {}) {
+      const area = { x0: box.left, y0: box.top, x1: box.left + box.width, y1: box.top + box.height };
+      // o.ignore / o.withTargets false: a different selection (e.g. the targets themselves included)
+      const res = scan(root, [area], { targets: o.withTargets === false ? new Map() : targets, ignore: o.ignore ?? opt.ignore, pageBackground: opt.pageBackground, pageColor: opt.pageColor, fast: opt.fast });
+      painter.paint(ctx, pruneGroups(res.items.filter((it) => intersects(it, area))), box.left, box.top, 1, area);
+    },
     /** Marks elements as targets without a region of their own (left out of every capture). */
     exclude(el, visible = false) {
       targets.set(el, { visible });

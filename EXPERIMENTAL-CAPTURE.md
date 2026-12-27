@@ -134,3 +134,18 @@ The engine can render on an `OffscreenCanvas` sized to each glass and hand the f
 Chrome's and Safari's `drawImage` from a WebGL canvas is already a GPU blit, and the handoff makes them allocate a new drawing buffer for every glass. So the default (`'auto'`) hands frames over **only on Firefox**. `setGlassPresentMode('bitmap' | 'copy')` overrides it; the bench takes `?present=`.
 
 **Firefox caveat:** headless Firefox composites in software ("SWGL"), and even with the handoff about 15 ms of every frame goes into presenting. That may be a headless artefact, but it's not yet measured in a windowed Firefox with hardware WebRender. Next options: one shared overlay canvas for all glass in Firefox (one present per frame instead of one per glass), or a measurement in a real Firefox window first.
+
+## 7. The capture engine is the default backdrop (December 27, 2026)
+
+`setGlassCaptureEngine` now defaults to `'walker'`; `'snapshot'` (snapDOM) is opt-in, and a capture-engine error switches the page to it by itself, with one warning. With the walker, snapDOM is never loaded and page pictures are never started. The auto text colour (`drawUnder`) samples through the engine, including the rendered glass, as 2.0's picture did, so labels keep their colours. `onPicture` fires when a region is walked again, and `invalidate()` re-walks. The demo site and bench take `?capture=snapshot` for comparison.
+
+Checked: the demo home page, controls, Playground menu and alert (Chrome, iOS Safari), lab 26/26, and the package build with its smoke tests. Bench in Chrome (in-app browser, 12 glasses, engine ms/frame avg / p95):
+
+| scenario | capture engine | snapDOM |
+|---|---|---|
+| scroll | 2.06 / 8.5 | 1.66 / 2.9 |
+| move | 3.58 / 5.8 | 2.76 / 3.3, plus 3 pictures × 30 ms on the main thread |
+| churn | 2.6 / 2.8 | 2.97 / 3.4, plus 6 pictures × 28 ms |
+| video | 2.48, live | not live |
+
+In headless Firefox (software rendering) the two are about level per frame (scroll 11.9 vs 11.7 ms, move 17.5 vs 16.3 ms), the capture engine never pauses for pictures (churn 0.65 vs 4.38 ms, 8 pictures × 27 ms), and video plays live. The scroll p95 in Chrome (8.5 ms) comes from re-walks when glass reaches the edge of its captured area; spreading those over frames is the next tuning step.
