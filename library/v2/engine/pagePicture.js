@@ -382,6 +382,21 @@ function walker() {
 }
 
 let walkerFailed = false;
+/**
+ * The page-picture path's self cut-out (drawBehind): for a glass marked [data-glass-in-picture]
+ * (itself or an ancestor), a clip that leaves out its own box; null for any other glass.
+ */
+function selfClipOf(self, box) {
+  if (!self || !self.closest?.('[data-glass-in-picture]')) return null;
+  const r = self.getBoundingClientRect();
+  const rad = Math.min(r.height / 2, r.width / 2, parseFloat(getComputedStyle(self).borderTopLeftRadius) || 0);
+  return (ctx) => {
+    ctx.beginPath();
+    ctx.rect(-1e5, -1e5, 2e5, 2e5);
+    ctx.roundRect(r.left - box.left, r.top - box.top, r.width, r.height, rad);
+    ctx.clip('evenodd');
+  };
+}
 function drawBehindWalker(ctx, box, grade, opts, bk) {
   try {
     return drawBehindWalkerNow(ctx, box, grade, opts, bk);
@@ -406,10 +421,19 @@ function drawBehindWalkerNow(ctx, box, grade, opts, bk) {
     r.curve = null;
     r.invalidate();
   }
+  // A glass kept IN the picture ([data-glass-in-picture]) must not see itself there: its own box
+  // is left out of what it draws, exactly as the page-picture path does (drawBehind; lost when
+  // this path was written: a slider's lens refracted its own resting knob, a ring on press).
+  const selfClip = selfClipOf(host, box);
+  if (selfClip) {
+    ctx.save();
+    selfClip(ctx);
+  }
   // Live layers on the GPU: only the static layers under them are painted here.
   r.gpuLive = liveMode === 'gpu' && !grade && r.live && r.gpuLayers(box) !== null;
   if (r.gpuLive) {
     r.drawBase(ctx, box);
+    if (selfClip) ctx.restore();
     return `wg:${r.keyStatic()}:${Math.round(box.left * 4)}:${Math.round(box.top * 4)}:${bk ?? ''}`;
   }
   // A sliding backdrop (engine GP2 change 18) is painted `extent` past the canvas: the region
@@ -417,6 +441,7 @@ function drawBehindWalkerNow(ctx, box, grade, opts, bk) {
   const ext = opts.extent;
   if (ext && opts.width > 0 && opts.height > 0) r.need({ left: box.left - ext.left, top: box.top - ext.top, right: box.left + opts.width + ext.right, bottom: box.top + opts.height + ext.bottom });
   r.draw(ctx, box);
+  if (selfClip) ctx.restore();
   return `w:${r.key()}:${Math.round(box.left * 4)}:${Math.round(box.top * 4)}:${grade ? grade.name : ''}:${bk ?? ''}`;
 }
 
@@ -447,6 +472,13 @@ export function slideOf(host, grade, how = {}) {
   // texture of a split backdrop; and whether any of it is fixed to the window.
   // (live layers on the GPU: only the static base is painted, its walk is all that changes it)
   const pageKey = `${r.gpuLive ? `g${r.version}` : r.contentKey()}:${grade ? grade.name : ''}`;
+  // Its own box is cut out of what it draws (selfClipOf): that hole moves with the glass, so it is
+  // one texture, painted again whenever the glass moves on the page.
+  if (host.closest?.('[data-glass-in-picture]')) {
+    const q = host.getBoundingClientRect();
+    const at = `${Math.round((q.left + window.scrollX) * 4)},${Math.round((q.top + window.scrollY) * 4)},${Math.round(q.width * 4)},${Math.round(q.height * 4)}`;
+    return { key: `${pageKey}:${windowKeyOf(grade).key}:${how.under ?? ''}:self${at}`, anchor: 'mixed', density: r.scale || 2 };
+  }
   // Glass painted under it (glass on glass): one texture, painted again when that glass is drawn again or the page scrolls.
   if (how.under) return { key: `${pageKey}:${r.opaque ? '' : windowKeyOf(grade).key}:${how.under}`, anchor: 'mixed', density: r.scale || 2 };
   // An opaque region hides all of that: only the page shows.
