@@ -374,8 +374,8 @@ function slideOfNow(host, grade, how) {
     // on scroll. Painted together with the background, the tile's clip moving in the window
     // changed the key on every scrolled frame: painted and uploaded again on every one.
     if (!how.under && !r.hasFixed && (windowedBackdrop() || backdropsOf().length)) {
-      const layers = windowLayersOf(grade);
-      if (layers) return { key: `${pageKey}:self${at}`, winLayers: layers, anchor: 'split', density: r.scale || 2 };
+      const layers = windowLayersOf(grade, true);
+      if (layers) return { key: `${pageKey}:self${at}`, winLayers: layers, winGrade: grade, anchor: 'split', density: r.scale || 2 };
     }
     return { key: `${pageKey}:${windowKeyOf(grade).key}:${how.under ?? ''}:self${at}`, anchor: 'mixed', density: r.scale || 2 };
   }
@@ -407,8 +407,10 @@ function slideOfNow(host, grade, how) {
  * any of it is something else (a theme, a colour or CSS background, a CPU grade): it is painted.
  * Returns the layers for a canvas whose top-left is at `box` (window CSS px).
  */
-function windowLayersOf(grade) {
-  if (grade) return null;
+function windowLayersOf(grade, graded = false) {
+  // (`graded`: the caller hands the grade to the compositor, slide.winGrade, engine GP2 change 25;
+  // else a grade means the backdrop is painted on the CPU, as before)
+  if (grade && !graded) return null;
   const g = legacyGlobal?.() || {};
   if (g.background && g.background !== 'auto') return null;
   for (const el of backdropsOf()) {

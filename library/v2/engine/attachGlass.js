@@ -131,6 +131,63 @@ export const CLEAR_DEFAULTS = {
 
 /** host → { n: glasses on it, and its style / attribute from before the first } */
 const HOSTS = new WeakMap();
+/** The canvases our glass is drawn into (engine GP2 change 24: glass that other glass reads on the GPU). */
+const GLASS_CANVASES = new WeakSet();
+/** GP2 change 24 on: touch devices (window.__glassUnderGpu overrides, for testing); desktop keeps the CPU painter. */
+const UNDER_GPU =
+  typeof window !== 'undefined' && window.__glassUnderGpu !== undefined ? !!window.__glassUnderGpu : typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+
+/**
+ * Engine GP2 change 24: runs a glass's `under` painter against a context that only records. When
+ * all it does is draw other glass canvases with plain opacity (save / restore / globalAlpha /
+ * filter 'none' / drawImage(canvas, x, y, w, h)), those draws come back as GPU layers (the engine
+ * composites the other glass's last frame from a GPU copy: no readback, no upload) and the painter
+ * is not run on the CPU. Anything else it does (a filter, a fill, a transform: the tab bar while it
+ * is lifted) returns null, and the painter runs as before, so it looks exactly the same either way.
+ */
+function recordUnder(under, box) {
+  let ok = true;
+  let alpha = 1;
+  let filter = 'none';
+  const stack = [];
+  const ops = [];
+  const no = () => {
+    ok = false;
+  };
+  const rec = new Proxy(
+    {},
+    {
+      get(_, k) {
+        if (k === 'save') return () => stack.push([alpha, filter]);
+        if (k === 'restore')
+          return () => {
+            const st = stack.pop();
+            if (st) [alpha, filter] = st;
+          };
+        if (k === 'drawImage')
+          return (src, ...a) => {
+            if (a.length !== 4 || (filter && filter !== 'none') || !GLASS_CANVASES.has(src)) return no();
+            ops.push({ source: src, alpha, dst: { x: a[0], y: a[1], w: a[2], h: a[3] } });
+          };
+        if (k === 'globalAlpha') return alpha;
+        if (k === 'filter') return filter;
+        return no;
+      },
+      set(_, k, v) {
+        if (k === 'globalAlpha') alpha = v;
+        else if (k === 'filter') filter = v || 'none';
+        else ok = false;
+        return true;
+      },
+    }
+  );
+  try {
+    under(rec, box);
+  } catch {
+    return null;
+  }
+  return ok ? ops : null;
+}
 
 export function attachGlass(host, options = {}) {
   // controls never select their label text (noSelect.js) — added on first use
@@ -158,6 +215,7 @@ export function attachGlass(host, options = {}) {
   host.style.isolation = 'isolate';
   host.setAttribute('data-glass-host', '');
   const canvas = document.createElement('canvas');
+  GLASS_CANVASES.add(canvas);
   canvas.setAttribute('aria-hidden', 'true');
   canvas.style.cssText = 'position:absolute;z-index:-1;max-width:none;pointer-events:none;width:0;height:0';
   host.prepend(canvas);
@@ -212,6 +270,7 @@ export function attachGlass(host, options = {}) {
   };
 
   let lastBox = null; // (where the backdrop was last painted: the live layers are placed from it)
+  let underGpu = null; // (engine GP2 change 24: the other glass under this one as GPU layers, this frame; null = none / painted on the CPU)
   const view = {
     canvas,
     ctx,
@@ -356,7 +415,25 @@ export function attachGlass(host, options = {}) {
           // 2.1 (engine GP2 change 16): the live layers behind this glass (a <video>, a <canvas>),
           // composited on the GPU; positioned from where the backdrop was last painted.
           // (where the canvas is now: a sliding backdrop, GP2 change 18, is not painted every time it moves)
-          live: () => liveLayersFor(host, { left: rect.left + rect.width / 2 - cX, top: rect.top + rect.height / 2 - cY }),
+          live: () => {
+            const box = { left: rect.left + rect.width / 2 - cX, top: rect.top + rect.height / 2 - cY };
+            const layers = liveLayersFor(host, box);
+            // GP2 change 24: other glass under this one, on the GPU (see recordUnder). Scaled by CSS
+            // (the tab bar's resting pill is): placed scaled back about the canvas's centre, as the
+            // CPU painter draws it (paint, below)
+            underGpu = null;
+            if (UNDER_GPU && o.under && typeof o.under.key === 'function') {
+              const sx = gw ? rect.width / gw : 1;
+              const sy = gh ? rect.height / gh : 1;
+              const ops = recordUnder(o.under, box);
+              if (ops) {
+                const back = (d) => ({ x: cX + (d.x - cX) / sx, y: cY + (d.y - cY) / sy, w: d.w / sx, h: d.h / sy });
+                underGpu = ops.map((op) => ({ source: op.source, version: op.source.glassFrames ?? 0, dst: back(op.dst), alpha: op.alpha, glass: true }));
+                return layers ? [...layers, ...underGpu] : underGpu;
+              }
+            }
+            return layers;
+          },
           // `back` origin = the canvas's top-left, 1 unit = 1 CSS px.
           // 2.1 (engine GP2 change 18): a backdrop that slides while the glass or the page moves
           // (pagePicture.js slideOf): not under a lifted lens (what it draws moves on its own) nor
@@ -364,7 +441,9 @@ export function attachGlass(host, options = {}) {
           slide: () => {
             // (glass under it that says what it draws: a 1.5 control on other glass, legacy/bridge.js)
             if (o.under && typeof o.under.key !== 'function') return null;
-            const s = slideOf(host, o.grade && !gradeOnGpu() ? o.grade : null, { picture: o.picture !== false, under: o.under ? o.under.key() : null });
+            // (other glass under it on the GPU, change 24: the backdrop itself is the page alone)
+            // (the grade the paint below uses on the CPU: glass with other glass under it keeps it, change 25)
+            const s = slideOf(host, o.grade && (o.under || !gradeOnGpu()) ? o.grade : null, { picture: o.picture !== false, under: o.under && !underGpu ? o.under.key() : null });
             if (!s) return s;
             // Scaled by CSS (a press's squish): the picture is drawn scaled back (paint, below), so
             // it is painted again for every quarter percent of scale. Where the canvas is, unscaled.
@@ -410,7 +489,7 @@ export function attachGlass(host, options = {}) {
             // The tab bar's lifted lens draws the bar's own glass and items
             // here, so it refracts the bar as Apple's does, not just the page.
             // What it draws can change any frame: always re-uploaded.
-            if (o.under && key !== null) {
+            if (o.under && key !== null && !underGpu) {
               o.under(back, box);
               if (scaled) back.restore();
               lastKey = null;

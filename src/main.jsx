@@ -29,6 +29,8 @@ if (typeof window !== 'undefined' && /^[01]$/.test(new URLSearchParams(location.
 if (typeof window !== 'undefined' && /^[01]$/.test(new URLSearchParams(location.search).get('cpu') || '')) window.__glassCpuCanvas = new URLSearchParams(location.search).get('cpu') === '1';
 // ?present=copy|bitmap|auto: how frames reach each glass's canvas (engine GP2 change 17), to compare
 if (typeof window !== 'undefined' && new URLSearchParams(location.search).get('present')) setGlassPresentMode(new URLSearchParams(location.search).get('present'));
+// ?undergpu=0 / 1: glass under glass on the GPU off / on (engine GP2 change 24; default: touch devices)
+if (typeof window !== 'undefined' && /^[01]$/.test(new URLSearchParams(location.search).get('undergpu') || '')) window.__glassUnderGpu = new URLSearchParams(location.search).get('undergpu') === '1';
 // ?scale=2: capture at 2x on touch devices (default 1x), to compare
 if (typeof window !== 'undefined' && new URLSearchParams(location.search).get('scale')) window.__glassScale = Number(new URLSearchParams(location.search).get('scale')) || 1;
 // ?autoscroll=1: scroll the page down and back for 6 s (1.2 px/ms) and log what it cost; with
@@ -38,10 +40,19 @@ const AUTOSCROLL = typeof window !== 'undefined' ? new URLSearchParams(location.
 if (AUTOSCROLL === '1' || AUTOSCROLL === 'touch') {
   import('glassparency/devtools').then(async ({ glassPerf }) => {
     await new Promise((r) => setTimeout(r, AUTOSCROLL === 'touch' ? 2500 : 3000));
+    // ?at=Tab bar: start at the section with that heading (its card's top 150 px down the window)
+    const at = new URLSearchParams(location.search).get('at');
+    if (at) {
+      const h = [...document.querySelectorAll('h2, h3, h4')].find((e) => e.textContent.trim() === at);
+      const card = h?.closest('article') || h?.parentElement;
+      if (card) window.scrollTo(0, card.getBoundingClientRect().top + scrollY - 150);
+      await new Promise((r) => setTimeout(r, 600));
+    }
     // touch: from the first scroll of the gesture
     if (AUTOSCROLL === 'touch') await new Promise((r) => addEventListener('scroll', r, { once: true, passive: true }));
     console.info('[autoscroll] recording 6 s');
     glassPerf.start();
+    globalThis.__glassparencyPerf?.byView?.clear();
     const c0 = { ...window.__glassCapture?.stats };
     const triggers = { animationstart: 0, transitionrun: 0 };
     const countT = (e) => (triggers[e.type] += 1);
@@ -86,7 +97,7 @@ if (AUTOSCROLL === '1' || AUTOSCROLL === 'touch') {
     const sorted = [...intervals].sort((a, b) => a - b);
     const q = (p) => Math.round(sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] * 10) / 10;
     const out = {
-      ua: `showcase-${AUTOSCROLL === 'touch' ? 'touch' : 'auto'}-bands${window.__glassBands ?? 'auto'}-x${window.__glassScale ?? 1}-dbl${window.__glassDouble ?? 'auto'}-cpu${window.__glassCpuCanvas ?? 'auto'}-p${new URLSearchParams(location.search).get('present') || 'auto'}-${navigator.userAgent}`,
+      ua: `showcase-${AUTOSCROLL === 'touch' ? 'touch' : 'auto'}-bands${window.__glassBands ?? 'auto'}-x${window.__glassScale ?? 1}-dbl${window.__glassDouble ?? 'auto'}-cpu${window.__glassCpuCanvas ?? 'auto'}-p${new URLSearchParams(location.search).get('present') || 'auto'}-ug${window.__glassUnderGpu ?? 'auto'}-${navigator.userAgent}`,
       fps: Math.round((1000 * intervals.length) / intervals.reduce((a, b) => a + b, 0) * 10) / 10,
       frameP50: q(0.5),
       frameP95: q(0.95),
@@ -108,6 +119,11 @@ if (AUTOSCROLL === '1' || AUTOSCROLL === 'touch') {
           const sum = (k) => Math.round(fs.reduce((a, f) => a + f[k], 0) * 10) / 10;
           return { ms: Math.round(ms), capture: cap, engine: sum('frame'), paint: sum('paint'), upload: sum('upload'), uploads: sum('uploads'), MP: Math.round(sum('texels') / 1e4) / 100, draw: sum('draw'), copy: sum('copy') };
         }),
+      // each glass's own cost in the recording (the costliest first)
+      byView: [...(globalThis.__glassparencyPerf?.byView || [])]
+        .map(([k, e]) => ({ glass: k, calls: e.calls, drawn: e.drawn, ms: Math.round(e.ms), paint: Math.round(e.paint), upload: Math.round(e.upload), uploads: e.uploads, MP: Math.round(e.texels / 1e4) / 100, copy: Math.round(e.copy) }))
+        .sort((a, b) => b.ms - a.ms)
+        .slice(0, 12),
       bands: [...(window.__glassCapture?.regions || [])].map((r) => `${r.banded ? 'B' : '-'}${r.bands?.size ?? 0}`).join(' '),
     };
     console.info('[autoscroll]', out);
