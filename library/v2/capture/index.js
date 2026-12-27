@@ -69,6 +69,13 @@ const DEFAULTS = {
 };
 /** Extra width a band region captures on each side of target + pad (CSS px): room to move sideways. */
 const BAND_SLACK = 24;
+/**
+ * Gives a canvas's memory back now. iOS Safari caps the memory of all canvases together (224-384 MB
+ * by version) and keeps a canvas that is merely let go for a while: one sized 0 x 0 first is freed.
+ */
+const freeCanvas = (c) => {
+  if (c) c.width = c.height = 0;
+};
 
 // (items carry their screen bounding box: qx, qy, qw, qh; group markers are always kept)
 const intersects = (it, a) => it.t === 'begin' || it.t === 'end' || (it.qx + it.qw > a.x0 && it.qx < a.x1 && it.qy + it.qh > a.y0 && it.qy < a.y1);
@@ -373,6 +380,7 @@ export function createCapture(options = {}) {
     if (b?.canvas) {
       bandPx -= b.canvas.width * b.canvas.height;
       if (bandPool.length < 6) bandPool.push(b.canvas);
+      else freeCanvas(b.canvas);
     }
     r.bands.delete(i);
   };
@@ -637,6 +645,7 @@ export function createCapture(options = {}) {
       if (opt.postProcess) opt.postProcess(canvas, r);
       s.canvas = canvas;
     }
+    for (const c of old) freeCanvas(c); // (fewer static layers than before)
     r.segments = segs;
     r.kinds = new Set(items.map((it) => it.kind));
     r.live = segs.some((s) => s.live);
@@ -1001,6 +1010,10 @@ export function createCapture(options = {}) {
     },
     remove(r) {
       regions.delete(r);
+      // (its canvases' memory back now: see freeCanvas)
+      for (const i of [...r.bands.keys()]) dropBand(r, i);
+      for (const sg of r.segments) if (!sg.live) freeCanvas(sg.canvas);
+      r.segments = [];
       if (![...regions].some((x) => x.el === r.el)) targets.delete(r.el);
       schedule();
     },
@@ -1049,6 +1062,12 @@ export function createCapture(options = {}) {
       cancelAnimationFrame(raf);
       if (liveRaf > 0) cancelAnimationFrame(liveRaf);
       liveRaf = 0;
+      for (const r of regions) {
+        for (const b of r.bands.values()) freeCanvas(b.canvas);
+        for (const sg of r.segments) if (!sg.live) freeCanvas(sg.canvas);
+      }
+      for (const c of bandPool) freeCanvas(c);
+      bandPool.length = 0;
       regions.clear();
       targets.clear();
     },
