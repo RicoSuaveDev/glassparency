@@ -251,12 +251,22 @@ function sync() {
 function underParent(el) {
   const parent = el.parentElement?.closest('[data-glass-id]');
   if (!parent) return undefined;
-  return (ctx, box) => {
+  const under = (ctx, box) => {
     const c = parent.querySelector(':scope > canvas[aria-hidden]');
     if (!c || !c.width) return;
     const r = c.getBoundingClientRect();
     ctx.drawImage(c, r.left - box.left, r.top - box.top, r.width, r.height);
   };
+  // What it draws, for a sliding backdrop (engine GP2 change 18): changes when the parent's glass
+  // is drawn again, or moves against this one.
+  under.key = () => {
+    const c = parent.querySelector(':scope > canvas[aria-hidden]');
+    if (!c || !c.width) return 'none';
+    const r = c.getBoundingClientRect();
+    const h = el.getBoundingClientRect();
+    return `${engineCore?.getGlassEngine()?.drawn?.(c) ?? -1}:${Math.round((r.left - h.left) * 4)},${Math.round((r.top - h.top) * 4)},${c.width},${c.height}`;
+  };
+  return under;
 }
 
 /** requestRender(): something may have moved or been scaled — repaint every glass. */

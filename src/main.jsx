@@ -21,6 +21,8 @@ import { createRoot } from 'react-dom/client';
 import { GLASS_VERSION, GlassButton, GlassEffect, GlassProvider, requestGlassRender, reserveSnapshotArea, setGlassCaptureEngine, useGlass } from 'glassparency';
 // ?capture=snapshot: 2.0's snapDOM page picture instead of the capture engine (to compare)
 if (typeof window !== 'undefined' && new URLSearchParams(location.search).get('capture') === 'snapshot') setGlassCaptureEngine('snapshot');
+// ?perf=1: the frame-phase HUD (glassPerf), top right — for checking frame rates on a phone
+if (typeof window !== 'undefined' && new URLSearchParams(location.search).get('perf') === '1') import('glassparency/devtools').then((m) => m.glassPerf.showHud());
 // The control sizes and styles the docs pages and the home tiles share.
 import './lab/lab.css';
 // "The controls" — the home page's short tour of the common controls.

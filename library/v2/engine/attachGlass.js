@@ -30,7 +30,7 @@
  * =============================================================================
  */
 import { getGlassEngine, surfaceColorOf, DESIGN_HEIGHT } from './engine.ts';
-import { drawBehind, gradeOnGpu, liveLayersFor, onLive, onPicture, onBackdrop, pictureNonce, releaseArea } from './pagePicture.js';
+import { drawBehind, gradeOnGpu, liveLayersFor, onLive, onPicture, onBackdrop, pictureNonce, releaseArea, slideOf } from './pagePicture.js';
 import { ensureNoSelect } from './noSelect.js';
 // (Plan Phase 1.2) 1.5.3's provider rules: can the engine draw here, and
 // what to do when its WebGL context is lost (engine/glassState.js)
@@ -358,9 +358,34 @@ export function attachGlass(host, options = {}) {
         refraction: {
           // 2.1 (engine GP2 change 16): the live layers behind this glass (a <video>, a <canvas>),
           // composited on the GPU; positioned from where the backdrop was last painted.
-          live: () => (lastBox ? liveLayersFor(host, lastBox) : null),
+          // (where the canvas is now: a sliding backdrop, GP2 change 18, is not painted every time it moves)
+          live: () => liveLayersFor(host, { left: rect.left + rect.width / 2 - cX, top: rect.top + rect.height / 2 - cY }),
           // `back` origin = the canvas's top-left, 1 unit = 1 CSS px.
-          paint: (back) => {
+          // 2.1 (engine GP2 change 18): a backdrop that slides while the glass or the page moves
+          // (pagePicture.js slideOf): not under a lifted lens (what it draws moves on its own) nor
+          // scaled by CSS (its picture is drawn scaled back).
+          slide: () => {
+            // (glass under it that says what it draws: a 1.5 control on other glass, legacy/bridge.js)
+            if (o.under && typeof o.under.key !== 'function') return null;
+            const s = slideOf(host, o.grade && !gradeOnGpu() ? o.grade : null, { picture: o.picture !== false, under: o.under ? o.under.key() : null });
+            if (!s) return s;
+            // Scaled by CSS (a press's squish): the picture is drawn scaled back (paint, below), so
+            // it is painted again for every quarter percent of scale. Where the canvas is, unscaled.
+            const sx = gw ? rect.width / gw : 1;
+            const sy = gh ? rect.height / gh : 1;
+            if (Math.abs(sx - 1) > 1e-4 || Math.abs(sy - 1) > 1e-4) {
+              const k = `|s${Math.round(sx * 400)},${Math.round(sy * 400)}`;
+              s.key += k;
+              if (s.winKey !== undefined) s.winKey += k;
+            }
+            s.origin = { x: rect.left + rect.width / 2 - cX, y: rect.top + rect.height / 2 - cY };
+            return s;
+          },
+          // (one declared parameter: the engine gives a painter of more a front layer; `extent`
+          // comes third, for a sliding backdrop)
+          paint: (back, ...more) => {
+            const extent = more[1];
+            const layer = more[2]; // ('page' | 'window': one half of a split sliding backdrop)
             // A host scaled by CSS (our squish swells the tab bar) scales this
             // canvas too, and with it the page drawn in it: magnified, it no
             // longer lined up with the page around the glass. So the picture
@@ -387,7 +412,7 @@ export function attachGlass(host, options = {}) {
             // reserving with box.width / box.height gave NaN, and 1.5.3's capture
             // then took every picture at NaN size: nothing of the page showed)
             const cpuGrade = o.grade && (o.under || !gradeOnGpu()) ? o.grade : null;
-            const key = drawBehind(back, box, cpuGrade, { picture: o.picture !== false, reserve: o.registry ? null : areaKey, area: rect, self: host });
+            const key = drawBehind(back, box, cpuGrade, { picture: o.picture !== false, reserve: o.registry ? null : areaKey, area: rect, self: host, extent, layer, width: gw + 2 * PAD_X, height: gh + PAD_TOP + padBottom });
             // options.under(ctx, box): paint more on top of the page picture —
             // other GLASS this one sits on (the page picture leaves glass out).
             // The tab bar's lifted lens draws the bar's own glass and items
@@ -499,8 +524,10 @@ export function attachGlass(host, options = {}) {
     engine?.wake();
   };
   // Scroll: the glass shape is unchanged, what is behind it may have moved.
-  const onScroll = () => {
+  const onScroll = (e) => {
     view.repaint = true;
+    // (a box that scrolls moves what lies behind the glass in a way a sliding backdrop can't follow)
+    if (e.target !== document && e.target !== document.documentElement && e.target !== document.body) view.boxScrolled = true;
     engine?.wake();
   };
   addEventListener('scroll', onScroll, { passive: true, capture: true });

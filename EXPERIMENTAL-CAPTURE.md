@@ -149,3 +149,22 @@ Checked: the demo home page, controls, Playground menu and alert (Chrome, iOS Sa
 | video | 2.48, live | not live |
 
 In headless Firefox (software rendering) the two are about level per frame (scroll 11.9 vs 11.7 ms, move 17.5 vs 16.3 ms), the capture engine never pauses for pictures (churn 0.65 vs 4.38 ms, 8 pictures × 27 ms), and video plays live. The scroll p95 in Chrome (8.5 ms) comes from re-walks when glass reaches the edge of its captured area; spreading those over frames is the next tuning step.
+
+## 8. Sliding backdrops: iOS ran at a few frames a second (December 27, 2026)
+
+On an iPhone 14 Pro the glass felt like 2 fps while it was smooth on desktop. The HUD showed why: every glass that moved, or that had the page scroll under it, painted its backdrop again and re-uploaded it as a texture **at the screen's density (3x)**, on every frame: 484 MB in a 3 s scroll on the simulator, about 16 ms of uploads per frame. A desktop at 1-2x with a fast GPU hides that; a phone does not. `requestGlassRender()` (the hero lens's drag) told every glass on the page to repaint, so all of them did, every frame.
+
+Engine GP2 change 18, **a backdrop that slides** (`refraction.slide`):
+
+- The painter says what the backdrop shows wherever the glass is (a key), what it is fixed to (the page, the window, both) and its density. The engine paints it with a margin round the canvas, wider on the side the glass is heading (16 px + 160 ms of travel, at most 320 px), and while the glass or the page moves within that margin it only changes where the shader reads in the texture (`uBackRect`). Nothing is painted or uploaded.
+- **Split** backdrops: the page's content (it scrolls) and the background fixed to the window (`global.backgroundImage`, a theme, fixed `[data-glass-backdrop]` elements) are two textures, each sliding its own way, composited in `backdrop()` (`uBackWin`, unit 10). An **opaque** region (solid boxes cover the captured area, checked on an 8 px grid) needs no window texture at all.
+- The texture is painted at the capture's density (2x at most, in half-pixel steps) instead of the screen's.
+- Live video (GPU layers): the static base slides; the compositor cuts it to the canvas.
+- Glass on glass (legacy bridge `under`): keyed by the parent glass's drawn-frame count (`GlassEngine.drawn`). A press's CSS scale is in the key in 0.25 % steps; the engine is told the canvas's unscaled origin.
+- A capture region is walked again at once, wider, when a slide's margin reaches past what it captured (`region.need`).
+- Repeated repaints that a margin can't help (a key that changes every frame, a scroll over mixed content) are painted without one.
+
+iPhone simulator (bench.html, n=12, before → after): scroll 484 → 216 MB uploaded, 38 → 50 fps; move 376 → 40 MB, 58 → 60 fps; the showcase's lens drag 178 → 8 uploads, engine 8.7 → 2.2 ms per frame. Capture lab 26/26 in Chrome, Firefox and iOS Safari.
+
+Left: a hitch when many glass come into view at once (each is walked and painted for the first time on the same frame); the scroll scenario still repaints about 1 frame in 10 per glass.
+

@@ -188,7 +188,22 @@ export type GlassLens = {
      * are not uploaded again, not even on a frame that re-read sizes and colours.
      * A painter that declares only `back` has no front layer (none is cleared or uploaded).
      */
-    paint: (back: CanvasRenderingContext2D, front: CanvasRenderingContext2D) => void | boolean
+    paint: (back: CanvasRenderingContext2D, front: CanvasRenderingContext2D, extent?: SlideExtent, layer?: 'page' | 'window') => void | boolean
+    /**
+     * GP2 change 18: a backdrop that slides. Return what the picture behind the glass shows
+     * (`key`: changes whenever it would come out different, wherever the glass is), what it is
+     * fixed to (`page`: it scrolls with the document; `window`: it stays put; `mixed`: some of
+     * each) and the most pixels per CSS px it has (`density`). The engine then paints it with a
+     * margin round the canvas (more on the side the glass is heading), passed as `extent`, and
+     * while the glass or the page moves within that margin it moves where the shader reads in
+     * the texture instead of painting and uploading the picture again. `split` (with `winKey`):
+     * what scrolls with the page and what stays in the window are painted apart (paint's `layer`),
+     * each into a texture that slides its own way, and composited on the GPU. `origin`: where the
+     * canvas's top-left is in the window (CSS px) as the picture is painted, without a CSS scale
+     * on it; omitted, its bounding box is read (and a canvas shown scaled is not slid). null = not now.
+     * Not with `part`, `live` layers, a front layer or a glass scaled on screen.
+     */
+    slide?: () => { key: string; anchor: 'page' | 'window' | 'mixed' | 'split'; density?: number; winKey?: string; origin?: { x: number; y: number } } | null
     refract: number
     magnify: number
     dispersion: number
@@ -341,6 +356,9 @@ export type GlassLens = {
   scale?: number
 }
 
+/** GP2 change 18: how far past the canvas the painter paints (CSS px), see `refraction.slide`. */
+export type SlideExtent = { left: number; top: number; right: number; bottom: number }
+
 export type GlassView = {
   canvas: HTMLCanvasElement
   ctx: CanvasRenderingContext2D
@@ -354,6 +372,8 @@ export type GlassView = {
   repaint?: boolean
   /** GP2 change 16: a live layer (refraction.live) has a new frame: composite it, paint nothing. */
   live?: boolean
+  /** GP2 change 18: a box other than the window scrolled near it: a sliding backdrop is painted again. */
+  boxScrolled?: boolean
   /**
    * What surrounds the glass, when it changes and neither the glass nor what lies behind it
    * does, as a box that scrolls beside it. `'moving'` while it changes: the picture the rim
@@ -421,6 +441,8 @@ export type GlassEngine = {
   remove: (view: GlassView) => void
   /** Schedule a frame (call after changing state the springs read). */
   wake: () => void
+  /** GP2 change 18: how many frames have been drawn into this glass canvas (0 = none, or not one of the engine's). */
+  drawn: (canvas: HTMLCanvasElement) => number
   /**
    * Hands the engine a motion that resizes or moves glass from outside it (a spring on a host's
    * height, written to the DOM). `step` is called at the start of every frame, before any glass
@@ -1297,6 +1319,11 @@ uniform vec4 uFrostPass;
 // How many halvings smaller the picture of the page was painted (BACK_SKIP in the engine): its
 // mip levels are read that many lower.
 uniform float uBackSkip;
+// GP2 change 18: where the canvas lies in a sliding backdrop's texture (uv = xy + st * zw), and
+// for a split one the window's texture (under the page's) and where the canvas lies in it.
+uniform vec4 uBackRect, uWinRect;
+uniform float uWinOn;
+uniform sampler2D uBackWin;
 // GP2 change 15: the material grade (x: on, y: chroma gain, z: ceiling 0-1) and its grey curve (256 x 1).
 uniform vec3 uGrade;
 uniform sampler2D uGradeCurve;
@@ -1331,7 +1358,8 @@ vec2 toUv(vec2 d) {
   return clamp(vec2(q.x / uSize.x, 1.0 - q.y / uSize.y), vec2(0.0005), vec2(0.9995));
 }
 vec3 backdrop(vec2 st, float lod) {
-  vec4 c = textureLod(uBack, st, max(lod - uBackSkip, 0.0));
+  vec4 c = textureLod(uBack, uBackRect.xy + st * uBackRect.zw, max(lod - uBackSkip, 0.0));
+  if (uWinOn > 0.5) c += (1.0 - c.a) * textureLod(uBackWin, uWinRect.xy + st * uWinRect.zw, max(lod - uBackSkip, 0.0));
   // GP2 change 15: out = curve(L) + q (c - L), at most the ceiling, on the unpremultiplied colour
   // (as pagePicture.js gradeRows did on the CPU); empty picture (the surface colour) is not graded.
   if (uGrade.x > 0.5 && c.a > 0.0) {
@@ -2309,6 +2337,8 @@ function createEngine(): GlassEngine | null {
   }
   const back = layer()
   const front = layer()
+  /** GP2 change 18: the window's half of a split sliding backdrop, painted here before it is uploaded. */
+  const winLayer = layer()
   if (!back.ctx || !front.ctx) return null
   // The pair is kept per size, for the sizes last drawn: one pair sized to every view in turn was
   // given a new backing store for each of them, on every frame. The front canvas is made when a
@@ -2360,8 +2390,23 @@ function createEngine(): GlassEngine | null {
     return soft > 0 ? clamp(Math.floor(Math.log2(soft * 0.8) - 0.5), 0, BACK_SKIP.most) : 0
   }
   /** `held`: what of the page's picture its texture holds (refraction.part), null = all of it. */
-  type Painted = { back: Picture; front: Picture; w: number; h: number; skip: number; at: number; held: Part | null; near: number; base?: Picture }
+  type Painted = { back: Picture; front: Picture; w: number; h: number; skip: number; at: number; held: Part | null; near: number; base?: Picture; sl?: Slid | null; mv?: Motion; keyRuns?: number; win?: Picture; slw?: Slid | null; mvw?: Motion; winRuns?: number }
+  /**
+   * GP2 change 18: a sliding backdrop (refraction.slide) as last painted: its key, where the canvas
+   * was (viewport CSS px) and the window's scroll then, the margins painted past the canvas, the
+   * canvas's CSS size, the texture's density and skip, and the size it covers (CSS px).
+   */
+  type Slid = { key: string; vx: number; vy: number; sx: number; sy: number; l: number; t: number; r: number; b: number; W: number; H: number; bd: number; skip: number; tw: number; th: number; anchor: string }
+  /** Where what lies behind the glass is heading, relative to it (CSS px per ms, smoothed). */
+  type Motion = { x: number; y: number; cx: number; cy: number; at: number }
+  /**
+   * GP2 change 18: the margin a sliding backdrop is painted with: `base` on every side, and as far
+   * as the glass travels in `ahead` ms on the side it is heading, `most` at most (CSS px).
+   */
+  const SLIDE = { base: 16, ahead: 160, most: 320 }
   const painted = new Map<GlassView, Painted>()
+  /** GP2 change 18: frames drawn into each glass canvas (GlassEngine.drawn). */
+  const drawnCount = new WeakMap<HTMLCanvasElement, number>()
   // A third, small one for what surrounds a lens (its reflection), and each view's own texture of it:
   // where the picture was taken (the canvas's box then, CSS px) and how far past it it reaches.
   const around = layer()
@@ -2543,6 +2588,7 @@ function createEngine(): GlassEngine | null {
   // texture per view that has one, uploaded again only when its field's version changes. The
   // unit is never left empty (a 1 x 1 field while no glass has an outline).
   gl.uniform1i(gl.getUniformLocation(program, 'uShapeTex'), 6)
+  gl.uniform1i(gl.getUniformLocation(program, 'uBackWin'), 10) // GP2 change 18
   gl.uniform1i(gl.getUniformLocation(program, 'uGradeCurve'), 8) // GP2 change 15 (units 0-7 are taken; 7 = the supersample picture)
   const shapeTex = new Map<GlassView, { tex: WebGLTexture | null; version: number }>()
   // GP2 change 15: a grade's grey curve as a 256 x 1 texture (values 0-1), cached by the grade's name.
@@ -2688,7 +2734,7 @@ function createEngine(): GlassEngine | null {
    * Composites the static backdrop (p.base) and the live layers into p.back (w x h px, the canvas
    * being `cssW` CSS px wide), then builds its mip levels. All on the GPU.
    */
-  const composeLive = (p: Painted, live: LiveLayer[], w: number, h: number, cssW: number) => {
+  const composeLive = (p: Painted, live: LiveLayer[], w: number, h: number, cssW: number, baseUv?: LiveLayer['uv']) => {
     const c = composer
     if (!c || !p.base?.tex) return false
     gl.activeTexture(gl.TEXTURE0)
@@ -2714,8 +2760,9 @@ function createEngine(): GlassEngine | null {
       gl.uniform1f(c.at.uH, h)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
     }
-    // the static backdrop, as it is (the base texture is as big as the back one)
-    draw(p.base.tex, { dst: { x: 0, y: 0, w, h } }, false)
+    // the static backdrop, as it is (the base texture is as big as the back one), or the part of
+    // a sliding one (GP2 change 18) the canvas is over now
+    draw(p.base.tex, { dst: { x: 0, y: 0, w, h }, uv: baseUv }, false)
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
     for (const l of live) draw(sourceTexOf(l.source, l.version), l, true)
@@ -3424,16 +3471,149 @@ function createEngine(): GlassEngine | null {
     // GP2 change 16: live layers over the backdrop (composited on the GPU below)
     const liveLayers = r?.live ? r.live() : null
     const liveOn = !!(liveLayers && liveLayers.length && composerOf())
+    // GP2 change 18: a backdrop that slides (refraction.slide)
+    const slide = r?.slide && !part && !fronted ? r.slide() : null
+    /** Where the content behind the glass has moved since the sliding backdrop was painted (CSS px). */
+    let slidX = 0
+    let slidY = 0
+    /** The same for the window's texture of a split backdrop, and whether it was painted on this frame. */
+    let winX = 0
+    let winY = 0
+    let winPaint = false
+    /** The canvas's size in CSS px on this frame (a sliding backdrop reads that much of its texture). */
+    const curW = devW / dpr
+    const curH = devH / dpr
     if (r) {
       p = painted.get(v)
       if (!p) painted.set(v, (p = { back: { tex: null, w: 0, h: 0 }, front: { tex: null, w: 0, h: 0 }, w: 0, h: 0, skip: 0, at: 0, held: null, near: -Infinity }))
       const now = performance.now()
+      const boxScrolled = v.boxScrolled === true
+      v.boxScrolled = false
+      const W = devW / dpr
+      const H = devH / dpr
+      const box = slide && !slide.origin ? v.canvas.getBoundingClientRect() : null
+      const cr = slide?.origin ? { left: slide.origin.x, top: slide.origin.y } : box ? { left: box.left, top: box.top } : null
+      if (slide && cr && (!box || (Math.abs(box.width - m.width) < 0.75 && Math.abs(box.height - m.height) < 0.75))) {
+        // (in steps of half a pixel: glass scaled on screen changes its density on every frame)
+        const bd = Math.max(0.5, Math.min(Math.ceil(dpr * 2) / 2, slide.density ?? dpr))
+        const sx = window.scrollX
+        const sy = window.scrollY
+        // Split: what scrolls with the page and what stays in the window are two textures, each
+        // sliding its own way (composited in backdrop()).
+        const split = slide.anchor === 'split' && slide.winKey !== undefined
+        const mainAnchor = split ? 'page' : slide.anchor === 'split' ? 'mixed' : slide.anchor
+        /** Where what lies behind is heading, in a frame that moves with it (a page that scrolls carries it along). */
+        const track = (mv: Motion | undefined, paged: boolean): Motion => {
+          const cx = -cr.left - (paged ? sx : 0)
+          const cy = -cr.top - (paged ? sy : 0)
+          if (!mv) return { x: 0, y: 0, cx, cy, at: now }
+          const dt = now - mv.at
+          if (dt > 0 && dt < 200) {
+            mv.x = mv.x * 0.5 + ((cx - mv.cx) / dt) * 0.5
+            mv.y = mv.y * 0.5 + ((cy - mv.cy) / dt) * 0.5
+          } else if (dt >= 200) mv.x = mv.y = 0
+          mv.cx = cx
+          mv.cy = cy
+          mv.at = now
+          return mv
+        }
+        /** Can the texture as painted (`q`) still be read, slid? Where it has slid to. */
+        const check = (q: Slid | null | undefined, anchor: string, key: string) => {
+          if (!q || boxScrolled || (liveOn && !p!.base?.tex) || q.bd !== bd || q.skip !== skip || q.anchor !== anchor)
+            return { ok: false, x: 0, y: 0, scrolled: false, changed: false, why: !q ? 'first' : boxScrolled ? 'box' : liveOn && !p!.base?.tex ? 'nobase' : q.bd !== bd ? 'bd' : q.skip !== skip ? 'skip' : 'anchor' }
+          const scrolled = sx !== q.sx || sy !== q.sy
+          if (q.key !== key) return { ok: false, x: 0, y: 0, scrolled, changed: true, why: 'key' }
+          if (scrolled && anchor === 'mixed') return { ok: false, x: 0, y: 0, scrolled, changed: false, why: 'mixed' }
+          const paged = anchor === 'page'
+          const x = -(cr.left - q.vx) - (scrolled && paged ? sx - q.sx : 0)
+          const y = -(cr.top - q.vy) - (scrolled && paged ? sy - q.sy : 0)
+          // (the canvas, at its size now, inside what was painted: it may have grown or shrunk)
+          const ok = x <= q.l + 0.01 && x >= W - q.W - q.r - 0.01 && y <= q.t + 0.01 && y >= H - q.H - q.b - 0.01
+          return { ok, x, y, scrolled, changed: false, why: ok ? 'ok' : 'margin' }
+        }
+        /** Paints one texture with its margins (`bare`: none), into `c` sized bw x bh; its new state. */
+        const paintOne = (anchor: string, key: string, mv: Motion, bare: boolean, take: (bw: number, bh: number) => CanvasRenderingContext2D, layerName?: 'page' | 'window'): Slid => {
+          const ahead = (speed: number) => (bare ? 0 : SLIDE.base + Math.min(SLIDE.most, Math.max(0, speed) * SLIDE.ahead))
+          // (content heading right (+x) is read further left: the margin on the left)
+          const l = Math.round(ahead(mv.x))
+          const rr = Math.round(ahead(-mv.x))
+          const t = Math.round(ahead(mv.y))
+          const b = Math.round(ahead(-mv.y))
+          const tw = W + l + rr
+          const th = H + t + b
+          const bw = Math.max(2, Math.ceil((tw * bd) / 2 ** skip))
+          const bh = Math.max(2, Math.ceil((th * bd) / 2 ** skip))
+          const c = take(bw, bh)
+          c.setTransform(1, 0, 0, 1, 0, 0)
+          c.clearRect(0, 0, bw, bh)
+          c.setTransform(bw / tw, 0, 0, bh / th, (l * bw) / tw, (t * bh) / th)
+          const tPaint = perf.on ? performance.now() : 0
+          r.paint(c, front.ctx!, { left: l, top: t, right: rr, bottom: b }, layerName)
+          if (perf.on) perfAdd('paint', tPaint)
+          // (painting may have walked the page again, wider: what it shows now is what was painted)
+          const after = r.slide!()
+          const now2 = after && (layerName === 'window' ? after.winKey : after.key)
+          return { key: now2 ?? key, vx: cr.left, vy: cr.top, sx, sy, l, t, r: rr, b, W, H, bd, skip, tw, th, anchor }
+        }
+        // The page (or the one texture)
+        p.mv = track(p.mv, mainAnchor === 'page')
+        const a = check(p.sl, mainAnchor, slide.key)
+        let mainPainted = false
+        if (a.ok) {
+          slidX = a.x
+          slidY = a.y
+        } else {
+          // What it shows changed on the last paint too (a video, an animation), or it slides in a
+          // way the picture can't follow (a scroll over mixed content): no margin, it is painted
+          // again on the next frame anyway.
+          p.keyRuns = a.why !== 'margin' && a.why !== 'first' ? (p.keyRuns ?? 0) + 1 : 0
+          const bare = (p.keyRuns ?? 0) >= 2 || (a.scrolled && mainAnchor === 'mixed') || boxScrolled
+          let lay: Layers | undefined
+          p.sl = paintOne(mainAnchor, slide.key, p.mv, bare, (bw, bh) => (lay = layersFor(bw, bh, 0, 0)).back.ctx!, split ? 'page' : undefined)
+          layers = lay
+          mainPainted = true
+          slidX = slidY = 0
+        }
+        // What stays in the window
+        winPaint = false
+        if (split) {
+          p.mvw = track(p.mvw, false)
+          const w = check(p.slw, 'window', slide.winKey!)
+          if (w.ok && !mainPainted) {
+            winX = w.x
+            winY = w.y
+          } else if (w.ok) {
+            // (the page was painted again: the window's texture is kept, at the same size checks)
+            winX = w.x
+            winY = w.y
+          } else {
+            p.winRuns = w.why !== 'margin' && w.why !== 'first' ? (p.winRuns ?? 0) + 1 : 0
+            p.slw = paintOne('window', slide.winKey!, p.mvw, (p.winRuns ?? 0) >= 2 || boxScrolled, (bw, bh) => {
+              if (winLayer.canvas.width !== bw || winLayer.canvas.height !== bh) {
+                winLayer.canvas.width = bw
+                winLayer.canvas.height = bh
+              }
+              return winLayer.ctx!
+            }, 'window')
+            winPaint = true
+            winX = winY = 0
+          }
+        } else p.slw = null
+        fresh = !mainPainted && !winPaint
+        if (mainPainted || winPaint) {
+          p.w = devW
+          p.h = devH
+          p.skip = skip
+          p.at = now
+          p.held = null
+        }
+      } else {
       const sized = p.w === devW && p.h === devH && p.skip === skip
       // (A texture that holds only a part of the picture is painted again once the glass reads past it.)
       const held = holds(p.held, part)
       if (pointer.active && Math.abs(pointer.x - m.screenX) <= m.width / 2 + POINTER_NEAR.reach && Math.abs(pointer.y - m.screenY) <= m.height / 2 + POINTER_NEAR.reach) p.near = now
       const away = lightOnly && now - p.near > POINTER_NEAR.after
-      fresh = !repaint && sized && held && (kept || away || now - p.at < REPAINT_EVERY) && !(liveOn && !p.base?.tex)
+      fresh = !repaint && sized && held && !p.sl && (kept || away || now - p.at < REPAINT_EVERY) && !(liveOn && !p.base?.tex)
       if (!fresh) {
         // The page's picture, smaller where the frost never reads it at full size (BACK_SKIP),
         // and fitted to its canvas, so that it covers the glass's canvas exactly as before.
@@ -3451,7 +3631,7 @@ function createEngine(): GlassEngine | null {
         }
         // A painter that says nothing changed keeps the textures it already has.
         const tPaint = perf.on ? performance.now() : 0 // GP2 change 14
-        fresh = r.paint(l.back.ctx!, (l.front ?? front).ctx!) === false && sized && held && !(liveOn && !p.base?.tex)
+        fresh = r.paint(l.back.ctx!, (l.front ?? front).ctx!) === false && sized && held && !p.sl && !(liveOn && !p.base?.tex)
         if (perf.on) perfAdd('paint', tPaint)
         if (!fresh) {
           layers = l
@@ -3459,7 +3639,9 @@ function createEngine(): GlassEngine | null {
           p.h = devH
           p.skip = skip
           p.at = now
+          p.sl = p.slw = null
         }
+      }
       }
     }
     sent.length = names.length = sizes.length = 0
@@ -3606,7 +3788,29 @@ function createEngine(): GlassEngine | null {
     // Blur level follows screen density (reference: 2.27 device px per design unit).
     set('uBlurShift', Math.log2(Math.max((unit * dpr) / 2.27, 1e-3)))
     set('uFrost', r?.frost ?? 0)
-    set('uBackSkip', skip)
+    // GP2 change 18: a sliding backdrop: where the canvas is in its texture, and its density
+    const q = p?.sl
+    if (q && liveOn) {
+      // (composited into a texture the canvas's size: slid there; uLiveSlide is no real uniform,
+      // it makes a frame that slid differ from the last)
+      set('uBackSkip', q.skip + Math.log2(dpr / q.bd))
+      set('uBackRect', 0, 0, 1, 1)
+      set('uLiveSlide', slidX, slidY, curW, curH)
+    } else if (q) {
+      set('uBackSkip', q.skip + Math.log2(dpr / q.bd))
+      set('uBackRect', (q.l - slidX) / q.tw, 1 - (curH - slidY + q.t) / q.th, curW / q.tw, curH / q.th)
+    } else {
+      set('uBackSkip', skip)
+      set('uBackRect', 0, 0, 1, 1)
+    }
+    const qw = q ? p?.slw : null
+    if (qw) {
+      set('uWinOn', 1)
+      set('uWinRect', (qw.l - winX) / qw.tw, 1 - (curH - winY + qw.t) / qw.th, curW / qw.tw, curH / qw.th)
+    } else {
+      set('uWinOn', 0)
+      set('uWinRect', 0, 0, 1, 1)
+    }
     // GP2 change 16: (not a real uniform) makes a frame whose live layers changed differ from the last
     if (liveOn && liveLayers) set('uLiveTick', liveLayers.reduce((a, l) => a + l.version, 0))
     // GP2 change 15
@@ -3801,6 +4005,7 @@ function createEngine(): GlassEngine | null {
       return
     }
     on.sent = sent.slice()
+    drawnCount.set(v.canvas, (drawnCount.get(v.canvas) ?? 0) + 1) // GP2 change 18
     // The shared GL canvas only grows; each view is drawn into its bottom-left corner.
     // (GP2 change 17: handed over, it is sized to each view exactly, just before it is drawn into.)
     const handed = bitmapMode && !!v.bitmap
@@ -3819,12 +4024,19 @@ function createEngine(): GlassEngine | null {
         upload(p.base, layers.back.canvas, false)
         p.held = null
       }
-      const bw = p.base?.w || 0
-      const bh = p.base?.h || 0
-      if (!(bw && bh && composeLive(p, liveLayers, bw, bh, m.width))) gl.bindTexture(gl.TEXTURE_2D, p.back.tex ?? blank.back)
+      // GP2 change 18: a sliding base is cut to the canvas as it is composited
+      const q = p.sl
+      const bw = q ? Math.max(2, Math.ceil((curW * q.bd) / 2 ** q.skip)) : p.base?.w || 0
+      const bh = q ? Math.max(2, Math.ceil((curH * q.bd) / 2 ** q.skip)) : p.base?.h || 0
+      const baseUv = q ? { u0: (q.l - slidX) / q.tw, v0: (q.t - slidY) / q.th, u1: (q.l - slidX + curW) / q.tw, v1: (q.t - slidY + curH) / q.th } : undefined
+      if (!(bw && bh && p.base?.w && composeLive(p, liveLayers, bw, bh, m.width, baseUv))) gl.bindTexture(gl.TEXTURE_2D, p.back.tex ?? blank.back)
       gl.viewport(0, 0, devW, devH)
     } else if (p && layers) p.held = upload(p.back, layers.back.canvas, true, part)
     else gl.bindTexture(gl.TEXTURE_2D, p?.back.tex ?? blank.back)
+    // GP2 change 18: the window's texture of a split sliding backdrop
+    gl.activeTexture(gl.TEXTURE10)
+    if (p?.slw && winPaint) upload((p.win ??= { tex: null, w: 0, h: 0 }), winLayer.canvas, true)
+    else gl.bindTexture(gl.TEXTURE_2D, (p?.slw && p.win?.tex) || blank.back)
     gl.activeTexture(gl.TEXTURE1)
     if (p && layers?.front && fronted) upload(p.front, layers.front.canvas, false)
     else gl.bindTexture(gl.TEXTURE_2D, (fronted && p?.front.tex) || blank.front)
@@ -4490,6 +4702,7 @@ function createEngine(): GlassEngine | null {
       gl.deleteTexture(p.front.tex)
     },
     wake,
+    drawn: (canvas: HTMLCanvasElement) => drawnCount.get(canvas) ?? 0,
     light: (v, how) => {
       // (Not asked whether it takes presses: a button that has just finished its action takes none, and is the one this is for.)
       if (v.button === true || how?.press) flash(v, undefined, undefined, undefined, how?.on, how?.press === true && v.button !== true, how?.brief)

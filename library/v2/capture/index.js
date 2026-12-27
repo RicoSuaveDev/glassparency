@@ -106,6 +106,21 @@ function segmentsOf(items) {
   return segs;
 }
 
+/** Is `c` a CSS colour with no transparency (rgb(), or rgba() / color() with alpha 1)? */
+const solid = (c) => !!c && (/^rgb\(/.test(c) || /^rgba\(.*,\s*1\)$/.test(c) || (/^#/.test(c) && (c.length === 4 || c.length === 7)));
+/** A box item that paints solid colour over all of itself, as it scrolls with the page. */
+function solidBox(it) {
+  if (it.t !== 'box' || !it.bg || it.fixed || it.M || it.alpha < 1 || it.clips.length || it.animated) return false;
+  if (it.radii && it.radii.some((q) => q[0] > 0 || q[1] > 0)) return false;
+  if (it.bgClip && it.bgClip !== 'border-box' && it.bgClip !== 'padding-box') return false;
+  return solid(it.bg);
+}
+const NO_INSET = [0, 0, 0, 0];
+/** How much wider than asked a region is walked again for `need` (CSS px). */
+const NEED_MORE = 32;
+/** How far apart the points are that the opaque test checks (CSS px). */
+const OPAQUE_GRID = 8;
+
 export function createCapture(options = {}) {
   const opt = { ...DEFAULTS, ...options };
   const root = opt.root || document.body;
@@ -147,6 +162,7 @@ export function createCapture(options = {}) {
       pad: o.pad ?? opt.pad,
       visible: !!o.visible,
       rect: null,
+      want: null, // { x0, y0, x1, y1 } page px: more to capture on the next walk (need)
       area: null, // { x0, y0, x1, y1 } viewport px when walked
       sx: 0,
       sy: 0,
@@ -156,6 +172,7 @@ export function createCapture(options = {}) {
       live: false,
       animated: false,
       hasFixed: false,
+      opaque: false,
       version: 0,
       frame: 0,
       dirty: true,
@@ -181,6 +198,25 @@ export function createCapture(options = {}) {
       keyStatic() {
         const [dx, dy] = shiftOf(region);
         return `${region.version}:${dx.toFixed(2)}:${dy.toFixed(2)}`;
+      },
+      /** What it shows, wherever the target is: changes with each walk and each live frame. */
+      contentKey() {
+        return `${region.version}:${region.live ? region.frame : 0}`;
+      },
+      /**
+       * Make sure what was captured reaches at least `rect` (viewport px now): when it does not,
+       * the region is walked again at once, NEED_MORE px wider still, before this returns.
+       */
+      need(rect) {
+        if (!region.area) return;
+        const [dx, dy] = shiftOf(region);
+        const a = region.area;
+        if (rect.left >= a.x0 - dx - 0.5 && rect.top >= a.y0 - dy - 0.5 && rect.right <= a.x1 - dx + 0.5 && rect.bottom <= a.y1 - dy + 0.5) return;
+        const sx = window.scrollX;
+        const sy = window.scrollY;
+        region.want = { x0: rect.left - NEED_MORE + sx, y0: rect.top - NEED_MORE + sy, x1: rect.right + NEED_MORE + sx, y1: rect.bottom + NEED_MORE + sy };
+        region.dirty = true;
+        flush();
       },
       /** A string that changes whenever draw() would draw something different. */
       key() {
@@ -270,6 +306,16 @@ export function createCapture(options = {}) {
         x1: q.right + r.pad + (velocity.x > 0 ? ax : 0),
         y1: q.bottom + r.pad + (velocity.y > 0 ? ay : 0),
       };
+      const w = r.want;
+      if (w) {
+        const sx = window.scrollX;
+        const sy = window.scrollY;
+        r.area.x0 = Math.min(r.area.x0, w.x0 - sx);
+        r.area.y0 = Math.min(r.area.y0, w.y0 - sy);
+        r.area.x1 = Math.max(r.area.x1, w.x1 - sx);
+        r.area.y1 = Math.max(r.area.y1, w.y1 - sy);
+        r.want = null;
+      }
     }
     const res = scan(root, due.map((r) => r.area), { targets, ignore: opt.ignore, pageBackground: opt.pageBackground, pageColor: opt.pageColor, fast: opt.fast });
     stats.scans++;
@@ -311,7 +357,52 @@ export function createCapture(options = {}) {
     r.kinds = new Set(items.map((it) => it.kind));
     r.live = segs.some((s) => s.live);
     r.animated = items.some((it) => it.animated);
-    r.hasFixed = items.some((it) => it.fixed && it.t !== 'fill');
+    // Opaque: plain, unclipped boxes of solid colour that scroll with the page cover all of the
+    // area (checked on a grid, OPAQUE_GRID px apart), so nothing painted under them (nor anything a
+    // consumer paints under the region) shows. `from`: every point is covered by a box from there on.
+    let from = 0;
+    r.opaque = false;
+    // (only the part of the area inside the document can ever show)
+    const de = document.documentElement;
+    const inDoc = { x0: Math.max(a.x0, -window.scrollX), y0: Math.max(a.y0, -window.scrollY), x1: Math.min(a.x1, de.scrollWidth - window.scrollX), y1: Math.min(a.y1, de.scrollHeight - window.scrollY) };
+    const covers = [];
+    for (let i = 0, depth = 0; i < items.length; i++) {
+      const it = items[i];
+      if (it.t === 'begin') depth++;
+      else if (it.t === 'end') depth--;
+      else if (!depth && solidBox(it)) covers.push(i);
+    }
+    if (covers.length && inDoc.x1 > inDoc.x0 && inDoc.y1 > inDoc.y0) {
+      const nx = Math.max(2, Math.ceil((inDoc.x1 - inDoc.x0) / OPAQUE_GRID) + 1);
+      const ny = Math.max(2, Math.ceil((inDoc.y1 - inDoc.y0) / OPAQUE_GRID) + 1);
+      let low = Infinity;
+      for (let j = 0; j < ny && low >= 0; j++) {
+        const y = inDoc.y0 + ((inDoc.y1 - inDoc.y0) * j) / (ny - 1);
+        for (let k = 0; k < nx; k++) {
+          const x = inDoc.x0 + ((inDoc.x1 - inDoc.x0) * k) / (nx - 1);
+          // the topmost solid box over this point
+          let top = -1;
+          for (let c = covers.length - 1; c >= 0; c--) {
+            const it = items[covers[c]];
+            const ins = it.bgClip === 'padding-box' && it.bw ? it.bw : NO_INSET;
+            if (x >= it.x + ins[3] && x <= it.x + it.w - ins[1] && y >= it.y + ins[0] && y <= it.y + it.h - ins[2]) {
+              top = covers[c];
+              break;
+            }
+          }
+          if (top < 0) {
+            low = -1;
+            break;
+          }
+          if (top < low) low = top;
+        }
+      }
+      if (low >= 0 && low !== Infinity) {
+        r.opaque = true;
+        from = low;
+      }
+    }
+    r.hasFixed = items.some((it, i) => i >= from && it.fixed && it.t !== 'fill');
     r.sx = window.scrollX;
     r.sy = window.scrollY;
     r.scale = scale;

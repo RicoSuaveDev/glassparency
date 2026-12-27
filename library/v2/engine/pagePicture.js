@@ -241,9 +241,10 @@ export const setPictureNonce = (n) => {
  */
 export function drawBehind(ctx, box, grade = null, opts = {}) {
   if (!release) return null;
-  // 1. the background pass (1.5.3 drew it under everything, every frame)
-  const bk = drawBackdrop(ctx, box, grade);
-  if (opts.picture === false) return bk === null ? null : `bk:${bk}`;
+  // 1. the background pass (1.5.3 drew it under everything, every frame); a split sliding
+  // backdrop (engine GP2 change 18) paints it alone (opts.layer 'window') and the page alone ('page')
+  const bk = opts.layer === 'page' ? null : drawBackdrop(ctx, box, grade);
+  if (opts.picture === false || opts.layer === 'window') return bk === null ? null : `bk:${bk}`;
   // EXPERIMENTAL (2.1, branch experimental): the selective capture engine instead of the page picture
   if (captureEngine === 'walker') return drawBehindWalker(ctx, box, grade, opts, bk);
   // opts.area = the glass's on-screen rect {left, top, right, bottom} (a
@@ -372,7 +373,9 @@ function walker() {
     }
     region.seenVersion = region.version;
     for (const fn of pictureListeners) fn();
-    backdropChanged();
+    // (the glass repaints; the backdrop itself has not changed: a sliding backdrop's key has the
+    // region's own version, backdropVersion is left alone)
+    for (const fn of backdropListeners) fn();
   });
   if (typeof window !== 'undefined') window.__glassCapture = walkerCapture; // (experimental: for the bench / devtools)
   return walkerCapture;
@@ -409,8 +412,74 @@ function drawBehindWalkerNow(ctx, box, grade, opts, bk) {
     r.drawBase(ctx, box);
     return `wg:${r.keyStatic()}:${Math.round(box.left * 4)}:${Math.round(box.top * 4)}:${bk ?? ''}`;
   }
+  // A sliding backdrop (engine GP2 change 18) is painted `extent` past the canvas: the region
+  // is walked again, wider, when what it captured does not reach that far.
+  const ext = opts.extent;
+  if (ext && opts.width > 0 && opts.height > 0) r.need({ left: box.left - ext.left, top: box.top - ext.top, right: box.left + opts.width + ext.right, bottom: box.top + opts.height + ext.bottom });
   r.draw(ctx, box);
   return `w:${r.key()}:${Math.round(box.left * 4)}:${Math.round(box.top * 4)}:${grade ? grade.name : ''}:${bk ?? ''}`;
+}
+
+/**
+ * 2.1 (engine GP2 change 18): what a glass's backdrop shows, wherever the glass is, for a backdrop
+ * that slides: a key that changes whenever it would come out different (the region's walk and live
+ * frame, the grade, the background pass), what it is fixed to — `page` (the region scrolls with
+ * the document), `mixed` (it holds position: fixed / sticky content, or the background pass, which
+ * is fixed to the window, draws something) — and its density. null: the capture engine is not
+ * drawing it.
+ */
+export function slideOf(host, grade, how = {}) {
+  if (captureEngine !== 'walker' || walkerFailed || !release) return null;
+  // Background only (options.picture false): what is fixed to the window, and the backdrops where they are in it.
+  if (how.picture === false) {
+    const windowed = windowedBackdrop();
+    const w = windowKeyOf(grade, !windowed);
+    return { key: `${w.key}:${how.under ?? ''}`, anchor: how.under ? 'mixed' : windowed ? 'window' : 'page', density: Math.min(window.devicePixelRatio || 1, 2) };
+  }
+  const r = walkerRegions.get(host);
+  if (!r || !r.area) return null;
+  // The background pass (fixed to the window: global.background, global.backgroundImage) and the
+  // page's own [data-glass-backdrop] elements: its own key, as drawn at the window's origin
+  // (positions in the window, image sources, clips, a live video's frame), for the window's
+  // texture of a split backdrop; and whether any of it is fixed to the window.
+  // (live layers on the GPU: only the static base is painted, its walk is all that changes it)
+  const pageKey = `${r.gpuLive ? `g${r.version}` : r.contentKey()}:${grade ? grade.name : ''}`;
+  // Glass painted under it (glass on glass): one texture, painted again when that glass is drawn again or the page scrolls.
+  if (how.under) return { key: `${pageKey}:${r.opaque ? '' : windowKeyOf(grade).key}:${how.under}`, anchor: 'mixed', density: r.scale || 2 };
+  // An opaque region hides all of that: only the page shows.
+  if (r.opaque) return { key: pageKey, anchor: 'page', density: r.scale || 2 };
+  const windowed = windowedBackdrop();
+  // Nothing fixed to the window: one texture, slid with the page (the backdrop elements keyed where they are on it).
+  if (!windowed && !r.hasFixed) return { key: `${pageKey}:${windowKeyOf(grade, true).key}`, anchor: 'page', density: r.scale || 2 };
+  const win = windowKeyOf(grade).key;
+  // position: fixed content in the region itself: one texture, painted again on scroll.
+  if (r.hasFixed) return { key: `${pageKey}:${win}`, anchor: 'mixed', density: r.scale || 2 };
+  // The page over the window's background: two textures.
+  return { key: pageKey, winKey: win, anchor: 'split', density: r.scale || 2 };
+}
+
+/** A 2D context that draws nothing: drawBackdrop's key without its drawing (windowKeyOf). */
+const noCtx = (() => {
+  const nop = () => {};
+  const gradient = { addColorStop: nop };
+  return new Proxy({}, { get: (_, k) => (k === 'createLinearGradient' || k === 'createRadialGradient' ? () => gradient : nop), set: () => true });
+})();
+/**
+ * The background pass's key as drawn at the window's origin (see slideOf): changes whenever what
+ * it draws in the window changes — a backdrop element that moves in it, a new image source or
+ * frame, a theme — plus every backdrop change heard (an image loaded).
+ */
+function windowKeyOf(grade, onPage = false) {
+  // (onPage: as drawn at the page's origin instead, for what scrolls with the page)
+  const at = onPage ? { left: -window.scrollX, top: -window.scrollY } : { left: 0, top: 0 };
+  return { key: `${drawBackdrop(noCtx, at, grade)}:v${backdropVersion}` };
+}
+/** Is anything the background pass draws fixed to the window (a theme, global.backgroundImage, a fixed backdrop element)? */
+function windowedBackdrop() {
+  const g = legacyGlobal?.() || {};
+  if ((g.background && g.background !== 'auto') || g.backgroundImage) return true;
+  for (const el of backdropsOf()) if (el.isConnected && fixedOf(el)) return true;
+  return false;
 }
 
 /**
@@ -536,7 +605,10 @@ export function onBackdrop(fn) {
   backdropListeners.add(fn);
   return () => backdropListeners.delete(fn);
 }
+/** Counts the backdrop's changes (an image loaded, a backdrop element changed): in a sliding backdrop's key. */
+let backdropVersion = 0;
 function backdropChanged() {
+  backdropVersion++;
   for (const fn of backdropListeners) fn();
 }
 
@@ -619,10 +691,27 @@ function placeImage(iw, ih, w, h, size, pos) {
 /** The [data-glass-backdrop] elements in the root (re-read when the root's DOM changes). */
 let backdropEls = null;
 let clipCache = new WeakMap(); // backdrop element → its clipping ancestor (or null)
+/** Is this element (or one of its parents) position: fixed? Cached until the backdrops are listed again. */
+let fixedCache = new WeakMap();
+function fixedOf(el) {
+  let f = fixedCache.get(el);
+  if (f === undefined) {
+    f = false;
+    for (let e = el; e && e !== document.documentElement; e = e.parentElement) {
+      if (getComputedStyle(e).position === 'fixed') {
+        f = true;
+        break;
+      }
+    }
+    fixedCache.set(el, f);
+  }
+  return f;
+}
 function backdropsOf() {
   const root = getPictureRoot();
   if (!backdropEls) {
     backdropEls = root ? [...root.querySelectorAll('[data-glass-backdrop]')] : [];
+    fixedCache = new WeakMap();
     clipCache = new WeakMap();
   }
   return backdropEls;
