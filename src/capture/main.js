@@ -353,6 +353,109 @@ async function runChecks() {
   const all = scan(document.getElementById('page'), [{ x0: 0, y0: 0, x1: innerWidth, y1: innerHeight }], { targets: new Map(), ignore: '[data-capture-ignore]', pageBackground: true });
   add('selective walk', one.stats.items < all.stats.items, `small area: ${one.stats.items} items, ${one.stats.styled} styled, ${one.stats.ms.toFixed(2)} ms · whole window: ${all.stats.items} items, ${all.stats.styled} styled, ${all.stats.ms.toFixed(2)} ms`);
 
+  // --- Rendering gaps ----------------------------------------------------------------------
+  const R = (id) => document.getElementById(id).getBoundingClientRect();
+  /** The capture's pixel at a viewport point (the small window centred there). */
+  const at = async (vx, vy) => {
+    sizeWindow(solid, 100, 60);
+    place(solid, { left: vx - 1, top: vy - 1, width: 2, height: 2 });
+    await settle(solid);
+    return probe(solid, vx, vy);
+  };
+  const pg = [243, 241, 236];
+  const isGrey = (p) => Math.abs(p[0] - p[1]) < 6 && Math.abs(p[1] - p[2]) < 6;
+  document.getElementById('g-badge').scrollIntoView({ block: 'center' });
+  await sleep(150);
+
+  let q = R('g-badge');
+  p = await at(q.right + 2, q.top + 2); // the ::before dot sticks out of the top-right corner
+  add('::before (absolute)', near(p, [255, 0, 110], 12), `${p.join(',')} (want 255,0,110)`);
+  {
+    // ::after " →" in #ffbe0b right after the label: some yellow ink just right of the text centre
+    const text = solid;
+    sizeWindow(text, 170, 110);
+    place(text, q);
+    await settle(text);
+    const c = text.canvas;
+    const d = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data;
+    let yellow = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i] > 220 && d[i + 1] > 160 && d[i + 2] < 60) yellow++;
+    add('::after (inline text)', yellow > 10, `${yellow} yellow px`);
+  }
+
+  q = R('g-inset');
+  const edge = await at(q.left + 6, q.top + q.height / 2);
+  const mid = await at(q.left + q.width / 2, q.top + 8 + 14);
+  add('inset shadow', near(edge, [29, 53, 87], 10) && !near(mid, [29, 53, 87], 40), `edge ${edge.join(',')} (want 29,53,87) · inside ${mid.join(',')}`);
+
+  q = R('g-rotated');
+  const rc = await at(q.left + q.width / 2, q.top + q.height / 2 - 30);
+  const rcorner = await at(q.left + 3, q.top + 3); // inside the bounding box, outside the rotated card
+  add('rotate()', near(rc, [42, 157, 143], 10) && near(rcorner, pg, 10), `centre ${rc.join(',')} · bbox corner ${rcorner.join(',')} (want page)`);
+
+  q = R('g-scaled');
+  const sc0 = await at(q.left + 4, q.top + 4);
+  const sc1 = await at(q.left - 4, q.top + q.height / 2);
+  add('translate + scale', near(sc0, [244, 162, 97], 12) && near(sc1, pg, 10), `inside ${sc0.join(',')} · just outside ${sc1.join(',')}`);
+
+  q = R('g-masked');
+  const m0 = await at(q.left + 20, q.top + q.height / 2);
+  const m1 = await at(q.right - 6, q.top + q.height / 2);
+  add('mask-image', near(m0, [38, 70, 83], 10) && near(m1, pg, 18), `opaque end ${m0.join(',')} · faded end ${m1.join(',')}`);
+
+  q = R('g-clipped');
+  const cc0 = await at(q.left + q.width / 2, q.top + q.height / 2 - 30);
+  const cc1 = await at(q.left + 4, q.top + 4);
+  add('clip-path circle', near(cc0, [231, 111, 81], 10) && near(cc1, pg, 10), `centre ${cc0.join(",")} · corner ${cc1.join(",")} (want page)`);
+
+  q = R('g-outlined');
+  const o0 = await at(q.left - 8, q.top + q.height / 2);
+  add('outline', near(o0, [0, 180, 216], 14), `${o0.join(',')} (want 0,180,216)`);
+
+  q = R('g-filtered');
+  const gf0 = await at(q.left + 10, q.top + 10);
+  add('filter grayscale', isGrey(gf0) && gf0[0] < 200 && gf0[0] > 20, `${gf0.join(',')} (want grey)`);
+
+  q = R('g-blended');
+  const b0 = await at(q.left + 8, q.top + 8);
+  add('mix-blend-mode multiply', near(b0, [0, 255, 0], 14), `${b0.join(',')} (want 0,255,0 = yellow x cyan)`);
+
+  q = R('g-frame');
+  const i0 = await at(q.left + 12, q.top + 12);
+  add('same-origin iframe', near(i0, [131, 56, 236], 10), `${i0.join(',')} (want 131,56,236)`);
+
+  {
+    const u = document.getElementById('g-under');
+    const ur = u.getBoundingClientRect();
+    sizeWindow(solid, Math.ceil(ur.width) + 20, 60);
+    place(solid, ur);
+    await settle(solid);
+    const c = solid.canvas;
+    const d = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data;
+    let pink = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i] > 200 && d[i + 1] < 90 && d[i + 2] > 120) pink++;
+    add('text-decoration underline', pink > 20, `${pink} pink px`);
+  }
+
+  {
+    const h = R('g-cliptext');
+    sizeWindow(solid, 220, 80);
+    place(solid, { left: h.left, top: h.top, width: 220, height: h.height });
+    await settle(solid);
+    const c = solid.canvas;
+    const d = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data;
+    let ink = 0;
+    let page = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i] > 200 && d[i + 1] < 80) ink++;
+      if (near([d[i], d[i + 1], d[i + 2]], pg, 6)) page++;
+    }
+    const n = d.length / 4;
+    add('background-clip: text', ink > 30 && page / n > 0.4, `${ink} gradient px · ${Math.round((page / n) * 100)} % page`);
+  }
+  window.scrollTo(0, 0);
+  await sleep(100);
+
   // Back to where they were.
   sizeWindow(solid, 120, 70);
   place(solid, '#solid');

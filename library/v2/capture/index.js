@@ -54,7 +54,56 @@ const DEFAULTS = {
   maxAhead: 900, // px, at most
 };
 
-const intersects = (it, a) => it.x + it.w > a.x0 && it.x < a.x1 && it.y + it.h > a.y0 && it.y < a.y1;
+// (items carry their screen bounding box: qx, qy, qw, qh; group markers are always kept)
+const intersects = (it, a) => it.t === 'begin' || it.t === 'end' || (it.qx + it.qw > a.x0 && it.qx < a.x1 && it.qy + it.qh > a.y0 && it.qy < a.y1);
+const isLive = (it) => it.t === 'media' && it.live;
+
+/** Drops group markers with nothing left between them (their content was culled). */
+function pruneGroups(items) {
+  let changed = true;
+  while (changed) {
+    changed = false;
+    for (let i = 0; i < items.length - 1; i++) {
+      if (items[i].t === 'begin' && items[i + 1].t === 'end') {
+        items.splice(i, 2);
+        changed = true;
+        i--;
+      }
+    }
+  }
+  return items;
+}
+
+/** Cuts a display list into static runs and live parts; a group that holds a live item stays whole (live). */
+function segmentsOf(items) {
+  const segs = [];
+  let run = null;
+  for (let i = 0; i < items.length; i++) {
+    const it = items[i];
+    let live = null;
+    if (it.t === 'begin') {
+      let d = 0;
+      let j = i;
+      for (; j < items.length; j++) {
+        if (items[j].t === 'begin') d++;
+        else if (items[j].t === 'end' && --d === 0) break;
+      }
+      const span = items.slice(i, j + 1);
+      if (span.some(isLive)) {
+        live = span;
+        i = j;
+      }
+    } else if (isLive(it)) live = [it];
+    if (live) {
+      segs.push({ live: true, items: live, fixed: live.some((x) => x.fixed) });
+      run = null;
+    } else {
+      if (!run) segs.push((run = { live: false, items: [], canvas: null }));
+      run.items.push(it);
+    }
+  }
+  return segs;
+}
 
 export function createCapture(options = {}) {
   const opt = { ...DEFAULTS, ...options };
@@ -219,19 +268,9 @@ export function createCapture(options = {}) {
   function build(r, all, scale, now) {
     const t0 = performance.now();
     const a = r.area;
-    const items = all.filter((it) => intersects(it, a) && !(it.owners && it.owners.includes(r.el)));
+    const items = pruneGroups(all.filter((it) => intersects(it, a) && !(it.owners && it.owners.includes(r.el))));
     // Cut at live items: static runs are painted once, live ones on every draw.
-    const segs = [];
-    let run = null;
-    for (const it of items) {
-      if (it.t === 'media' && it.live) {
-        segs.push({ live: true, item: it });
-        run = null;
-      } else {
-        if (!run) segs.push((run = { live: false, items: [], canvas: null }));
-        run.items.push(it);
-      }
-    }
+    const segs = segmentsOf(items);
     const old = r.segments.filter((s) => !s.live && s.canvas).map((s) => s.canvas);
     const w = Math.max(1, Math.ceil((a.x1 - a.x0) * scale));
     const h = Math.max(1, Math.ceil((a.y1 - a.y0) * scale));
@@ -264,8 +303,12 @@ export function createCapture(options = {}) {
     const q = r.rect;
     for (let i = items.length - 1; i >= 0; i--) {
       const it = items[i];
-      if (it.x + it.w <= q.left || it.x >= q.right || it.y + it.h <= q.top || it.y >= q.bottom) continue;
-      if (it.t === 'media' && it.x <= q.left && it.y <= q.top && it.x + it.w >= q.right && it.y + it.h >= q.bottom && !it.clips.length && it.alpha === 1) r.direct = { kind: it.kind, el: it.el, item: it };
+      if (it.t === 'begin' || it.t === 'end') {
+        if (it.t === 'end') break; // (inside a group: composited, not one source)
+        continue;
+      }
+      if (it.qx + it.qw <= q.left || it.qx >= q.right || it.qy + it.qh <= q.top || it.qy >= q.bottom) continue;
+      if (it.t === 'media' && !it.M && it.x <= q.left && it.y <= q.top && it.x + it.w >= q.right && it.y + it.h >= q.bottom && !it.clips.length && it.alpha === 1) r.direct = { kind: it.kind, el: it.el, item: it };
       break;
     }
     r.version++;
@@ -288,7 +331,7 @@ export function createCapture(options = {}) {
     const w = a.x1 - a.x0;
     const h = a.y1 - a.y0;
     for (const s of r.segments) {
-      if (s.live) painter.paint(ctx, [s.item], box.left + (s.item.fixed ? 0 : dx), box.top + (s.item.fixed ? 0 : dy), r.scale || 1);
+      if (s.live) painter.paint(ctx, s.items, box.left + (s.fixed ? 0 : dx), box.top + (s.fixed ? 0 : dy), r.scale || 1);
       else if (s.canvas) ctx.drawImage(s.canvas, x, y, w, h);
     }
     return true;
@@ -352,8 +395,11 @@ export function createCapture(options = {}) {
       if (r.animated) animated = true;
       for (const s of r.segments) {
         if (!s.live) continue;
-        if (s.item.kind === 'video') videos.add(s.item.el);
-        else canvasLive = true;
+        for (const it of s.items) {
+          if (!isLive(it)) continue;
+          if (it.kind === 'video') videos.add(it.el);
+          else canvasLive = true;
+        }
       }
     }
     for (const v of videos) {
@@ -362,7 +408,7 @@ export function createCapture(options = {}) {
         if (!videoLoops.has(v)) return;
         videoLoops.set(v, v.requestVideoFrameCallback(onFrame));
         for (const r of regions) {
-          if (r.segments.some((s) => s.live && s.item.el === v)) {
+          if (r.segments.some((s) => s.live && s.items.some((it) => it.el === v))) {
             r.frame++;
             notify(r);
           }
@@ -384,7 +430,7 @@ export function createCapture(options = {}) {
         tick++;
         let again = false;
         for (const r of regions) {
-          const canvasOrOld = r.segments.some((s) => s.live && (s.item.kind === 'canvas' || !s.item.el.requestVideoFrameCallback));
+          const canvasOrOld = r.segments.some((s) => s.live && s.items.some((it) => isLive(it) && (it.kind === 'canvas' || !it.el.requestVideoFrameCallback)));
           if (canvasOrOld) {
             r.frame++;
             notify(r);

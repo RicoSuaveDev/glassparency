@@ -37,14 +37,9 @@ function redraw(r) {
 - **Replaced content:** `<img>`, `<video>` and `<canvas>` with `object-fit` / `object-position` and rounded clips, plus inline `<svg>` (serialised once and cached).
 - **iframes and embeds:** marked `iframe`. They can't be read.
 
-**Not modelled (yet):**
-- `::before` / `::after` content
-- rotated or skewed transforms (a box is drawn as its screen bounding box)
-- `background-clip: text`
-- masks
-- inset shadows
-- text decorations
-- same-origin iframe content
+- **Also:** `::before` / `::after` (boxes, text, `url()` images; absolutely positioned ones are placed exactly, in-flow ones at the start / end of their element's content), CSS transforms (rotate, scale, skew, translate, and the individual `translate` / `rotate` / `scale` properties: painted in the element's untransformed box under its matrix), `clip-path` basic shapes, `mask-image` gradients and images, `filter` (the canvas filter, or a CPU colour-matrix and blur fallback where the canvas has none: Safari), `mix-blend-mode`, `background-clip: text`, inset shadows, outlines, text decorations, and same-origin iframes (walked in place).
+
+**Not modelled (yet):** 3D transforms (flattened to 2D), `backdrop-filter` inside captures, `drop-shadow()` in the filter fallback, counters in `content`, `border-image`, and the content of cross-origin iframes (impossible).
 
 ## Why not WASM
 
@@ -52,4 +47,4 @@ The cost is DOM access: `getBoundingClientRect`, `getComputedStyle` and Range re
 
 ## Tests
 
-`capture.html` in the repository root runs the lab with draggable targets. Each target draws its capture back inside itself, so a correct capture is invisible. `?auto=1` runs 13 pixel and behaviour checks; `?report=1` also posts the results to the dev server.
+`capture.html` in the repository root runs the lab with draggable targets. Each target draws its capture back inside itself, so a correct capture is invisible. `?auto=1` runs 26 pixel and behaviour checks; `?report=1` also posts the results to the dev server. All 26 pass in Chrome, Firefox and iOS Safari.

@@ -121,16 +121,18 @@ export function transformText(s, tt) {
   return s;
 }
 
-/** box-shadow -> outer shadows [{ x, y, blur, spread, color }] (inset ones are left out). */
-export function shadowsOf(v) {
+/** box-shadow / text-shadow -> [{ x, y, blur, spread, color, inset }] (inset ones only when asked for). */
+export function shadowsOf(v, withInset = false) {
   if (!v || v === 'none') return [];
   const out = [];
   for (const part of splitTop(v)) {
-    if (/\binset\b/.test(part)) continue;
-    const color = (part.match(/(?:rgba?|hsla?|color|oklch|oklab|lab|lch)\([^)]*\)|#[0-9a-f]+|\b[a-z]+\b/i) || ['rgba(0,0,0,.5)'])[0];
-    const nums = part.replace(color, '').trim().split(/\s+/).map(px);
+    const inset = /\binset\b/.test(part);
+    if (inset && !withInset) continue;
+    const rest = part.replace(/\binset\b/, '');
+    const color = (rest.match(/(?:rgba?|hsla?|color|oklch|oklab|lab|lch)\([^)]*\)|#[0-9a-f]+|\b[a-z]+\b/i) || ['rgba(0,0,0,.5)'])[0];
+    const nums = rest.replace(color, '').trim().split(/\s+/).filter(Boolean).map(px);
     const [x = 0, y = 0, blur = 0, spread = 0] = nums;
-    if (!isClear(color)) out.push({ x, y, blur, spread, color });
+    if (!isClear(color)) out.push({ x, y, blur, spread, color, inset });
   }
   return out;
 }
