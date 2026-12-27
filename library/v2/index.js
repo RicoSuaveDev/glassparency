@@ -203,3 +203,9 @@ export function setGlassGradeMode(mode) {
 export function setGlassLiveMode(mode) {
   return import('./engine/pagePicture.js').then((m) => m.setGlassLiveMode(mode));
 }
+// 2.1: how the engine puts frames on each glass's canvas: 'auto' (default: handed over as an
+// ImageBitmap where the browser can, no copy) or 'copy' (drawImage into a 2D canvas, 2.0's way).
+// Call it before the first glass is drawn.
+export function setGlassPresentMode(mode) {
+  return import('./engine/engine.ts').then((m) => m.setGlassPresentMode(mode));
+}

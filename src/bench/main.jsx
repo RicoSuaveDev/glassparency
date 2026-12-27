@@ -25,7 +25,7 @@
  */
 import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { GLASS_VERSION, GlassProvider, GlassSwitch, glassEffectLens, setGlassCaptureEngine, setGlassGradeMode, setGlassLiveMode, useGlassHost } from 'glassparency';
+import { GLASS_VERSION, GlassProvider, GlassSwitch, glassEffectLens, setGlassCaptureEngine, setGlassGradeMode, setGlassLiveMode, setGlassPresentMode, useGlassHost } from 'glassparency';
 import { glassPerf } from 'glassparency/devtools';
 
 const PARAMS = new URLSearchParams(location.search);
@@ -42,6 +42,9 @@ if (GRADE === 'cpu') setGlassGradeMode('cpu');
 // ?live=cpu: a video behind glass drawn into the 2D backdrop every frame instead of composited on the GPU
 const LIVE = PARAMS.get('live') === 'cpu' ? 'cpu' : 'gpu';
 if (LIVE === 'cpu') setGlassLiveMode('cpu');
+// ?present=copy | bitmap: how frames reach each glass's canvas (auto = handed over on Firefox, copied elsewhere)
+const PRESENT = ['copy', 'bitmap'].includes(PARAMS.get('present')) ? PARAMS.get('present') : 'auto';
+if (PRESENT !== 'auto') setGlassPresentMode(PRESENT);
 
 // The video behind the glass (scenario "video"): generated here from a canvas, so it is the same
 // everywhere and needs no network or CORS. It plays only during that scenario.
@@ -209,6 +212,7 @@ function envOf() {
     capture: CAPTURE,
     grade: GRADE,
     live: LIVE,
+    present: PRESENT,
     ua: navigator.userAgent,
     dpr: devicePixelRatio,
     viewport: `${innerWidth}x${innerHeight}`,
@@ -233,7 +237,7 @@ const save = (v) => {
   }
 };
 /** Runs are compared only with runs of the same size and renderer. */
-const keyOf = () => `n${N}${CSS_ONLY ? '-css' : ''}${CAPTURE === 'walker' ? '-walker' : ''}${GRADE === 'cpu' ? '-cpugrade' : ''}${LIVE === 'cpu' ? '-cpulive' : ''}`;
+const keyOf = () => `n${N}${CSS_ONLY ? '-css' : ''}${CAPTURE === 'walker' ? '-walker' : ''}${GRADE === 'cpu' ? '-cpugrade' : ''}${LIVE === 'cpu' ? '-cpulive' : ''}${PRESENT !== 'auto' ? `-${PRESENT}` : ''}`;
 
 // --- The page ---------------------------------------------------------------------------------
 function Bench() {
@@ -346,7 +350,7 @@ function Bench() {
     window.__glassBench = done;
     console.log('[glassparency bench]', JSON.stringify(done));
     // ?report=1: hand the result to the dev server (headless browsers, the iOS simulator)
-    if (PARAMS.get('report') === '1') fetch('/__report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ua: `bench-${CAPTURE}-${GRADE}-${LIVE}-${navigator.userAgent}`, ...done }) }).catch(() => {});
+    if (PARAMS.get('report') === '1') fetch('/__report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ua: `bench-${CAPTURE}-${GRADE}-${LIVE}-${PRESENT}-${navigator.userAgent}`, ...done }) }).catch(() => {});
     return done;
   };
 

@@ -3,6 +3,9 @@
 ## Unreleased
 
 - New: glassPerf in "glassparency/devtools" — the engine's frame-phase timers (measure, paint, mirror, upload, draw, copy, frame; views drawn / skipped, uploads, GPU ms where the browser has a GPU timer query, page-picture durations, long tasks) and an on-page HUD (glassPerf.showHud()). Off until started; while off each hook is one flag check.
+- New: material grades run in the glass shader (GPU) by default: no CPU recolouring of the page picture. setGlassGradeMode('cpu') for 2.0's way.
+- New (experimental): setGlassCaptureEngine('walker') — the selective DOM capture engine (library/v2/capture/) as the glass's backdrop: only what is behind each glass is captured, a <video> / <canvas> behind glass plays live, composited on the GPU (setGlassLiveMode('cpu') to draw it on the CPU).
+- New: on Firefox, frames are handed to each glass's canvas as an ImageBitmap instead of copied (Firefox copies a WebGL canvas through the CPU). setGlassPresentMode('auto' | 'bitmap' | 'copy').
 - New (repository): bench.html, a fixed benchmark page (idle, scroll, move, springs, churn scenarios; ?n= glasses, ?auto=1) that compares each run with the last one or a pinned baseline.
 
 ## 2.0.1 — 2026-12-25

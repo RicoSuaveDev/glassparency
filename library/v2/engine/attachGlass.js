@@ -164,7 +164,24 @@ export function attachGlass(host, options = {}) {
   canvas.setAttribute('aria-hidden', 'true');
   canvas.style.cssText = 'position:absolute;z-index:-1;max-width:none;pointer-events:none;width:0;height:0';
   host.prepend(canvas);
-  const ctx = canvas.getContext('2d');
+  // 2.1 (engine GP2 change 17): the engine hands its frames over to a bitmap renderer where it can
+  // (no copy); else a 2D context it copies into. (An engine made later, after a lost context, picks
+  // the same way, so the context made here keeps fitting it.)
+  // The context is made once an engine draws this glass (a canvas keeps the first kind it gets):
+  // the engine may only come after the glass (glass mode still pending).
+  let bitmap = null;
+  let ctx = null;
+  const ensureContext = () => {
+    if (bitmap || ctx || !engine) return;
+    if (engine.present === 'bitmap') bitmap = canvas.getContext('bitmaprenderer');
+    if (!bitmap) ctx = canvas.getContext('2d');
+    view.bitmap = bitmap;
+    view.ctx = ctx;
+  };
+  const clearCanvas = () => {
+    if (bitmap) bitmap.transferFromImageBitmap(null);
+    else if (ctx) ctx.clearRect(0, 0, canvas.width, canvas.height);
+  };
 
   // Measured on refresh (the engine asks for one when sizes may have changed).
   let w = 0;
@@ -201,6 +218,7 @@ export function attachGlass(host, options = {}) {
   const view = {
     canvas,
     ctx,
+    bitmap,
     dirty: true,
     visible: true,
     step: () => false, // nothing animates in step 1
@@ -564,13 +582,14 @@ export function attachGlass(host, options = {}) {
     if (engine) engine.remove(view);
     engine = want;
     if (engine) {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ensureContext();
+      clearCanvas();
       view.dirty = true;
       lastKey = null;
       engine.add(view);
       cssLook(false);
     } else {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      clearCanvas();
       cssLook(true);
     }
   };

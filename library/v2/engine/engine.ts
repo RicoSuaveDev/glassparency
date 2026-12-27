@@ -34,6 +34,11 @@
 //      the page from its OWN edge (theirs bent it from the body's, which shows
 //      as streaks once a droplet is as big as a button: the morph, where each
 //      droplet is a whole glass circle). Without droplets nothing changes.
+//  17. no canvas copies: where the browser has WebGL2 on an OffscreenCanvas, the shared context
+//      draws on one, sized to each glass in turn, and hands the frame to the glass's own canvas
+//      with transferToImageBitmap -> ImageBitmapRenderingContext (a GPU handoff), instead of
+//      drawImage(glCanvas) into a 2D canvas (which Firefox does through the CPU). GlassView.bitmap
+//      = that context; views with a 2D context still get the copy. setGlassPresentMode('copy').
 //  16. live layers on the GPU: refraction.live() hands over the parts of the backdrop that change
 //      every frame (a <video>, a <canvas>, and the static capture layers above them). The static
 //      backdrop is uploaded once (Painted.base); on each frame the live sources are uploaded as
@@ -339,6 +344,8 @@ export type GlassLens = {
 export type GlassView = {
   canvas: HTMLCanvasElement
   ctx: CanvasRenderingContext2D
+  /** GP2 change 17: the canvas's bitmap renderer, when the engine hands frames over (engine.present 'bitmap'). */
+  bitmap?: ImageBitmapRenderingContext | null
   dirty: boolean
   /**
    * Set it (and wake the engine) when what lies behind the glass may have changed and the glass
@@ -408,6 +415,8 @@ export type GlassView = {
 }
 
 export type GlassEngine = {
+  /** GP2 change 17: how frames reach the glass's canvas: 'bitmap' (a handoff: give views a 'bitmaprenderer' context) or 'copy'. */
+  present: 'bitmap' | 'copy'
   add: (view: GlassView) => void
   remove: (view: GlassView) => void
   /** Schedule a frame (call after changing state the springs read). */
@@ -2138,10 +2147,53 @@ void main() {
 }
 `
 
+// GP2 change 17: 'auto' = hand frames over only where the copy is the slow path: Firefox, whose
+// drawImage(WebGL canvas) reads back through the CPU (bug 1163426). Chrome's and Safari's copy is a
+// GPU blit that measured faster than a handoff (which gives each glass a new drawing buffer).
+// 'bitmap' = hand over wherever the browser can; 'copy' = never.
+let presentWanted: 'auto' | 'bitmap' | 'copy' = 'auto'
+export function setGlassPresentMode(mode: 'auto' | 'bitmap' | 'copy') {
+  presentWanted = mode === 'copy' || mode === 'bitmap' ? mode : 'auto'
+}
+const copyIsSlow = () => typeof navigator !== 'undefined' && /\bFirefox\//.test(navigator.userAgent)
+
 function createEngine(): GlassEngine | null {
-  const glCanvas = document.createElement('canvas')
-  const gl = glCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false })
-  if (!gl) return null
+  const attrs = { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false }
+  let glCanvas: HTMLCanvasElement | OffscreenCanvas | null = null
+  let gl: WebGL2RenderingContext | null = null
+  let bitmapMode = false
+  if ((presentWanted === 'bitmap' || (presentWanted === 'auto' && copyIsSlow())) && typeof OffscreenCanvas !== 'undefined' && 'transferToImageBitmap' in OffscreenCanvas.prototype && typeof ImageBitmapRenderingContext !== 'undefined') {
+    try {
+      const oc = new OffscreenCanvas(1, 1)
+      const ogl = oc.getContext('webgl2', attrs) as WebGL2RenderingContext | null
+      if (ogl) {
+        glCanvas = oc
+        gl = ogl
+        bitmapMode = true
+      }
+    } catch {
+      /* no WebGL2 on OffscreenCanvas here */
+    }
+  }
+  if (!gl) {
+    glCanvas = document.createElement('canvas')
+    gl = glCanvas.getContext('webgl2', attrs)
+  }
+  if (!gl || !glCanvas) return null
+  /** Sizes the (offscreen) drawing buffer exactly to w x h before the frame for one glass is drawn into it. */
+  const sizeTo = (w: number, h: number) => {
+    if (glCanvas!.width !== w) glCanvas!.width = w
+    if (glCanvas!.height !== h) glCanvas!.height = h
+  }
+  /** Hands what was drawn to the view's canvas (bitmap mode). */
+  const handOver = (v: GlassView) => {
+    const bmp = (glCanvas as OffscreenCanvas).transferToImageBitmap()
+    v.bitmap!.transferFromImageBitmap(bmp)
+  }
+  const clearView = (v: GlassView) => {
+    if (v.bitmap) v.bitmap.transferFromImageBitmap(null)
+    else v.ctx?.clearRect(0, 0, v.canvas.width, v.canvas.height)
+  }
   const gpuTimer = perfGpuTimer(gl) // GP2 change 14
   const compile = (type: number, src: string) => {
     const s = gl.createShader(type)
@@ -3316,7 +3368,7 @@ function createEngine(): GlassEngine | null {
     let on = shown.get(v)
     if (!on) shown.set(v, (on = { sent: [], box: '' }))
     if (!m || m.width < 2 || m.height < 2) {
-      v.ctx.clearRect(0, 0, v.canvas.width, v.canvas.height)
+      clearView(v)
       on.sent.length = 0
       return
     }
@@ -3750,7 +3802,9 @@ function createEngine(): GlassEngine | null {
     }
     on.sent = sent.slice()
     // The shared GL canvas only grows; each view is drawn into its bottom-left corner.
-    if (glCanvas.width < devW || glCanvas.height < devH) {
+    // (GP2 change 17: handed over, it is sized to each view exactly, just before it is drawn into.)
+    const handed = bitmapMode && !!v.bitmap
+    if (!handed && (glCanvas.width < devW || glCanvas.height < devH)) {
       glCanvas.width = Math.max(glCanvas.width, devW)
       glCanvas.height = Math.max(glCanvas.height, devH)
     }
@@ -3850,6 +3904,7 @@ function createEngine(): GlassEngine | null {
       only = { x: x0, y: y0, w: Math.min(devW, Math.ceil((only.x + only.w) / ss) * ss) - x0, h: Math.min(devH, Math.ceil((only.y + only.h) / ss) * ss) - y0 }
     }
     if (resolve) gl.bindFramebuffer(gl.FRAMEBUFFER, ssPic.fbo)
+    else if (handed) sizeTo(devW, devH)
     if (only) {
       gl.enable(gl.SCISSOR_TEST)
       gl.scissor(only.x, devH - only.y - only.h, only.w, only.h)
@@ -3861,9 +3916,10 @@ function createEngine(): GlassEngine | null {
       perfAdd('draw', tDraw)
       perf.cur.views++
     }
-    v.ctx.clearRect(0, 0, canW, canH)
+    if (!handed) v.ctx.clearRect(0, 0, canW, canH)
     if (resolve) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+      if (handed) sizeTo(canW, canH)
       gl.viewport(0, 0, canW, canH)
       // (the block rows counted from the bottom, as GL has them; devH = canH x ss)
       const c = only ? { x: only.x / ss, y: only.y / ss, w: only.w / ss, h: only.h / ss } : { x: 0, y: 0, w: canW, h: canH }
@@ -3874,13 +3930,17 @@ function createEngine(): GlassEngine | null {
       gl.useProgram(program)
       if (only) gl.disable(gl.SCISSOR_TEST)
       gl.viewport(0, 0, devW, devH)
-      v.ctx.drawImage(glCanvas, c.x, glCanvas.height - canH + c.y, c.w, c.h, c.x, c.y, c.w, c.h)
+      if (handed) handOver(v)
+      else v.ctx.drawImage(glCanvas, c.x, glCanvas.height - canH + c.y, c.w, c.h, c.x, c.y, c.w, c.h)
       if (perf.on) perfAdd('copy', tCopy) // GP2 change 14
       v.drawn?.()
       return
     }
     if (only) gl.disable(gl.SCISSOR_TEST)
-    if (ss > 1) {
+    if (handed) {
+      // (supersampled without the resolve: the bitmap is ss x the canvas, shown at its CSS size)
+      handOver(v)
+    } else if (ss > 1) {
       // Supersampled: shrunk onto the canvas with the browser's best filter (all ss x ss
       // pixels of each canvas pixel count), the drawn part only (the rest of the shared GL
       // canvas holds other glass).
@@ -3959,6 +4019,7 @@ function createEngine(): GlassEngine | null {
       nears.clear()
     }
     const due: { v: GlassView; refresh: boolean; repaint: boolean; kept: boolean; lightOnly: boolean }[] = []
+    const handedDue: [GlassView, boolean, boolean, boolean, boolean][] = []
     /** A picture of the surroundings was asked for on this frame (`around`), and other glass waits for the next frame to ask for its own. */
     let walked = false
     let waiting = false
@@ -4007,8 +4068,16 @@ function createEngine(): GlassEngine | null {
         // Only the light moved: the layers are as they were, so they are not painted again.
         const lightOnly = !(moving || glowing || refresh || again)
         if (melts) due.push({ v, refresh, repaint: moving || refresh || again, kept, lightOnly })
+        else if (bitmapMode && v.bitmap) handedDue.push([v, refresh, moving || refresh || again, kept, lightOnly])
         else draw(v, refresh, moving || refresh || again, undefined, kept, lightOnly)
       }
+    }
+    // GP2 change 17: handed-over glass is drawn grouped by size, so the offscreen canvas is
+    // resized once per size on a frame instead of once per glass (a resize reallocates it).
+    if (handedDue.length) {
+      handedDue.sort((a, b) => a[0].canvas.width - b[0].canvas.width || a[0].canvas.height - b[0].canvas.height)
+      for (const [hv, rf, rp, kp, lo] of handedDue) draw(hv, rf, rp, undefined, kp, lo)
+      handedDue.length = 0
     }
     if (melting && (due.length || regroup)) {
       const lensOf = new Map<GlassView, GlassLens | null>()
@@ -4358,7 +4427,7 @@ function createEngine(): GlassEngine | null {
     dead = true
     for (const v of views) {
       v.lost()
-      v.ctx.clearRect(0, 0, v.canvas.width, v.canvas.height)
+      clearView(v)
     }
     // No frame comes after this: the hosts get back what the engine wrote on them.
     for (const [v, p] of pulls) {
@@ -4373,6 +4442,7 @@ function createEngine(): GlassEngine | null {
   })
 
   return {
+    present: bitmapMode ? 'bitmap' : 'copy',
     add: (v) => {
       views.add(v)
       meltsChanged = true

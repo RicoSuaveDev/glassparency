@@ -103,3 +103,34 @@ Built: `library/v2/capture/` (standalone; see its README), the test lab `capture
 - **Scroll re-walks:** walking ahead in the scroll direction cut re-walks from 40 to 16 per 120 scrolled frames. Each walk for all 12 glasses takes about 1 ms.
 
 **Next:** grade on the GPU; spread re-walks over several frames when many glasses run out of captured area at once; `::before` / `::after`; same-origin iframes; then hand video and image sources straight to the GPU (region.direct) instead of through the 2D layers.
+
+## 6. Experiments 2–4 (December 27, 2026)
+
+### Capture engine: rendering gaps filled
+New: `::before` / `::after`, CSS transforms (rotate / scale / skew and the individual `translate` / `rotate` / `scale` properties, painted exactly under the element's matrix), `clip-path` shapes, `mask-image`, `filter` (canvas filter, CPU fallback for Safari, whose canvas ignores `ctx.filter`), `mix-blend-mode`, `background-clip: text`, inset shadows, outlines, text decorations and same-origin iframes. Lab: **26 checks, 26/26 on Chrome, Firefox and iOS Safari.**
+
+### Material grades on the GPU (engine GP2 change 15), on by default
+The glass shader's `backdrop()` applies the grade (grey curve from a 256×1 texture, chroma gain, ceiling) to every read of the page picture. The result has the same pixels as the CPU grade: the mean colour of every graded glass is within 1/255. After a DOM change, the CPU does no `getImageData` calls, against 3 before. The tab bar's lifted lens keeps the CPU grade (it paints other glass under itself). `setGlassGradeMode('cpu')` restores 2.0's behaviour.
+
+### Video and canvas straight to the GPU (engine GP2 change 16), on by default with the capture engine
+A `<video>` / `<canvas>` behind glass, and the static capture layers above it, are handed to the engine as texture sources and composited over the static backdrop on the GPU. A video frame only re-composites: no 2D repaint and no backdrop re-upload. Results with 12 glasses over a playing video:
+
+| | engine ms/frame (avg / p95) | fps | dropped frames |
+|---|---|---|---|
+| Chrome GPU | **1.49 / 2.4** | 60 | 0% |
+| Chrome CPU | 2.11 / 3.7 | 60 | 0% |
+| Firefox GPU | 25.8 / 28 | **70** | **2.5%** |
+| Firefox CPU | 29.1 / 32 | 48.5 | 48% |
+
+### Per-glass canvas copies (engine GP2 change 17)
+The engine can render on an `OffscreenCanvas` sized to each glass and hand the frame over (`transferToImageBitmap` → `bitmaprenderer`) instead of `drawImage` into a 2D canvas. Glass is drawn grouped by size so the offscreen canvas resizes as little as possible. The handoff isn't a win everywhere:
+
+| | copy | handoff |
+|---|---|---|
+| Firefox (headless), engine ms scroll / move / video | 23.1 / 23.7 / 23.9 | **17.5 / 18.7 / 19.5** (scroll 43 → 54 fps) |
+| Chrome (headless), scroll / move / video | **0.8 / 2.8 / 1.8** | 7.3 / 8.5 / 8.9 |
+| iOS Safari (simulator), scroll / move / video | **15.6 / 15.2 / 4.7** | 21.9 / 20.9 / 15.9 (and a dark artifact on some lenses) |
+
+Chrome's and Safari's `drawImage` from a WebGL canvas is already a GPU blit, and the handoff makes them allocate a new drawing buffer for every glass. So the default (`'auto'`) hands frames over **only on Firefox**. `setGlassPresentMode('bitmap' | 'copy')` overrides it; the bench takes `?present=`.
+
+**Firefox caveat:** headless Firefox composites in software ("SWGL"), and even with the handoff about 15 ms of every frame goes into presenting. That may be a headless artefact, but it's not yet measured in a windowed Firefox with hardware WebRender. Next options: one shared overlay canvas for all glass in Firefox (one present per frame instead of one per glass), or a measurement in a real Firefox window first.
