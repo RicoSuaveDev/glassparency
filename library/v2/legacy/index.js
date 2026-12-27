@@ -40,7 +40,9 @@ export { createCheckbox, createRadio, createTextField, createLensBar, createTabB
 export { createSegmented, createStepper, createRangeSlider, createBlockSlider } from './pickers';
 export { createTooltip, createToaster, getGlassOverlay } from './overlays';
 export { createSquish, stretchFor } from './squish';
-export { reserveSnapshotArea } from './snapshot';
+// (kept for callers: the capture engine captures behind each glass when it is drawn, so there is
+// no page picture to reserve an area of; does nothing)
+export const reserveSnapshotArea = () => {};
 export { GlassScrollEdge as GlassScrollEdge15 } from './GlassScrollEdge';
 export { createScrollEdge } from './scrollEdge';
 export { enableTiltHighlight } from './lightFollow';

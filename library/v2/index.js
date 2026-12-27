@@ -12,7 +12,8 @@
  *
  * Renderer: ./engine (bilalgursen/liquid-glass engine, MIT — see
  * engine/LICENSE — with our marked GP2 changes) drawing into a canvas inside
- * each glass element, over one shared snapDOM picture of the page.
+ * each glass element, over what our capture engine (./capture) captures
+ * behind it.
  * =============================================================================
  */
 export { GlassProvider, useGlassScheme, useGlassDark, useGlassSettings } from './GlassProvider';
@@ -189,11 +190,6 @@ export {
   legacyLensOf,
 } from './legacy/index.js';
 
-// 2.1: what the glass refracts. 'walker' (default): the selective DOM capture engine — only what is
-// behind each glass is captured, video / canvas play live. 'snapshot': 2.0's snapDOM page picture.
-export function setGlassCaptureEngine(kind) {
-  return import('./engine/pagePicture.js').then((m) => m.setGlassCaptureEngine(kind));
-}
 // 2.1: where material grades run: 'gpu' (default, in the glass shader) or 'cpu' (2.0's way).
 export function setGlassGradeMode(mode) {
   return import('./engine/pagePicture.js').then((m) => m.setGlassGradeMode(mode));
@@ -208,4 +204,8 @@ export function setGlassLiveMode(mode) {
 // Call it before the first glass is drawn.
 export function setGlassPresentMode(mode) {
   return import('./engine/engine.ts').then((m) => m.setGlassPresentMode(mode));
+}
+// 2.1: double-buffered backdrop uploads (engine GP2 change 21): off by default.
+export function setGlassDoubleBuffer(on) {
+  return import('./engine/engine.ts').then((m) => m.setGlassDoubleBuffer(on));
 }

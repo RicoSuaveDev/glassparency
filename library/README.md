@@ -20,8 +20,7 @@ measured copies of their SwiftUI twins:
 
 Under the hood: one **WebGL 2** engine (based on [bilalgursen/liquid-glass](https://github.com/bilalgursen/liquid-glass),
 MIT) draws every glass inside its own element, refracting what is behind it, captured by Glassparency's own
-selective DOM capture engine. No three.js and no other 3D library. ([snapDOM](https://github.com/zumerlab/snapdom)
-is still bundled for the optional page-picture mode.)
+selective DOM capture engine. No three.js and no other 3D library, and no other dependency.
 
 Coming from 1.5? Change nothing: every 1.5.3 name still works. See [1.5.3 → 2.0](#153--20).
 
@@ -223,7 +222,7 @@ against `GLASS_SCHEMA`. A bad value is skipped with one warning.
 
 The same config can also carry 1.5.3's blocks (`defaults`, `groups`, `themes`, `global`, `looks`). Those
 configure the 1.5.3 controls, `<Glass group>`, `useGlass(ref, group)` and the script build
-(see [1.5.3 → 2.0](#153--20)). Page-wide engine settings, such as `global.root` and `global.snapshot`, live in
+(see [1.5.3 → 2.0](#153--20)). Page-wide engine settings, such as `global.root`, live in
 `global` too.
 
 ## Glass on anything
@@ -328,7 +327,7 @@ You don't need a React app. These entries all use **1.5.3's group API** (`data-g
   and the glass follows changes to the attributes. Native inputs marked `data-glassparency-switch`, `-slider`,
   `-checkbox`, `-radio`, `-stepper`, `-select`… become glass controls and stay in the page, hidden and in sync,
   so forms and `change` listeners keep working.
-- **Size:** one file with React, the engine and snapDOM inside (≈ 280 kB gzipped). It works on WordPress,
+- **Size:** one file with React and the engine inside. It works on WordPress,
   Shopify, Webflow or plain HTML.
 - **Settings:** set `window.GlassparencyConfig = { … }` *before* the script, or call `Glassparency.configure({ … })`.
 - **Starting it yourself:** add `data-manual` to the `<script>` tag, then call `Glassparency.start()`.
@@ -476,10 +475,8 @@ What this means for your page:
 
 ### What the glass refracts: the capture engine
 Each glass refracts what is behind it, captured by Glassparency's capture engine: one walk of the DOM for all glass,
-keeping only what lies behind each glass. Only the glass a change touches is captured again. Videos and canvases
-behind glass play live (composited on the GPU). Glass never sees itself.
-`setGlassCaptureEngine('snapshot')` switches to 2.0's whole-page picture taken with
-[snapDOM](https://github.com/zumerlab/snapdom); the engine also falls back to it by itself if the capture ever fails.
+keeping only what lies behind each glass. Only the glass a change touches is captured again, on the frame it is
+drawn. Videos and canvases behind glass play live (composited on the GPU). Glass never sees itself.
 - **What is pictured:** the `root` (`<GlassProvider root>` or `global.root`, default: the page).
 - **Left out:** glass elements, and anything you mark `data-glass-ignore` (heavy or private areas).
   Cross-origin images without CORS headers are left out too.
@@ -504,10 +501,8 @@ parent with `clip-path`. The glass draws it only inside that parent. This works 
 ```
 
 ### Phones and tablets
-The glass runs on phones. Below `mobileQuery` (860 px wide) the picture covers the whole page, at most
-4096 CSS px of it, so pinned bars never run out of picture while you scroll. It is taken at 1×
-(`global.snapshot.mobileScale`; set it to 2 for a sharper, slower picture). A browser bar sliding in or out
-doesn't retake it.
+The glass runs on phones. The capture engine captures behind each glass on the frame it is drawn, so pinned bars
+refract the page scrolling under them as it scrolls.
 
 ### Dark mode
 `<GlassProvider scheme>` wins, then the config's `colorScheme` (`'auto' | 'light' | 'dark'`), then the page's own
@@ -526,7 +521,7 @@ When the graphics card resets (a lost WebGL context), the CSS glass shows until 
 ### Performance
 - **Idle cost:** nothing is drawn while nothing moves or changes.
 - **Off screen:** glass that is off screen is skipped, and hidden tabs pause (no drawing, no pictures).
-- **Lazy loading:** the engine and snapDOM are separate chunks, loaded when the first glass mounts.
+- **Lazy loading:** the engine is a separate chunk, loaded when the first glass mounts.
 
 ### Content-Security-Policy
 - The provider adds one `<style>`. Pass `nonce`, or set `injectStyles={false}` and import `glassparency/glass.css`
@@ -657,7 +652,6 @@ npm run build        # → build/: the package exactly as published (dist/, READ
 
 - [bilalgursen/liquid-glass](https://github.com/bilalgursen/liquid-glass) by Bilal Abdullah Gürşen (MIT): the
   WebGL 2 engine 2.0 is built on.
-- [snapDOM](https://github.com/zumerlab/snapdom): the page pictures the glass refracts.
 - The look is modelled on Apple's Liquid Glass (iOS 27). Glassparency is not affiliated with Apple.
 
 ## License

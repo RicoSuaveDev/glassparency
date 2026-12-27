@@ -19,8 +19,8 @@
  *   - every frame the engine asks lens(): we answer with the host's shape,
  *     using the same defaults as their GlassLayer "clear" glass at rest
  *     (tuning to Apple is Phase 3 — this step only proves the renderer);
- *   - refraction.paint(back) draws the part of the shared snapDOM page
- *     picture (./pagePicture.js) that is behind the canvas right now.
+ *   - refraction.paint(back) draws what the capture engine captured
+ *     behind the canvas (./pagePicture.js), right now.
  *
  * Not in this step (on purpose): press light, pull, squish/stretch, droplets,
  * rim mirror (reflection). Ours squish/stretch will drive the shape later —
@@ -30,7 +30,7 @@
  * =============================================================================
  */
 import { getGlassEngine, surfaceColorOf, DESIGN_HEIGHT } from './engine.ts';
-import { drawBehind, gradeOnGpu, liveLayersFor, onLive, onPicture, onBackdrop, pictureNonce, releaseArea, slideOf } from './pagePicture.js';
+import { drawBehind, gradeOnGpu, liveLayersFor, onLive, onPicture, onBackdrop, pictureNonce, slideOf } from './pagePicture.js';
 import { ensureNoSelect } from './noSelect.js';
 // (Plan Phase 1.2) 1.5.3's provider rules: can the engine draw here, and
 // what to do when its WebGL context is lost (engine/glassState.js)
@@ -130,7 +130,6 @@ export const CLEAR_DEFAULTS = {
 };
 
 /** host → { n: glasses on it, and its style / attribute from before the first } */
-let areaCount = 0; // (unique reserveSnapshotArea keys)
 const HOSTS = new WeakMap();
 
 export function attachGlass(host, options = {}) {
@@ -140,8 +139,6 @@ export function attachGlass(host, options = {}) {
   // rules); otherwise the CSS glass look below, until it can again.
   let engine = null;
   const o = { ...CLEAR_DEFAULTS, ...options };
-  // this glass's key for 1.5.3's reserveSnapshotArea (see the paint below)
-  const areaKey = `gp2-glass-${(areaCount += 1)}`;
 
   // The canvas lives inside the host, behind its content (isolation keeps
   // z-index -1 from dropping below the host's own parent).
@@ -405,14 +402,9 @@ export function attachGlass(host, options = {}) {
               back.scale(1 / sx, 1 / sy);
               back.translate(-cX, -cY);
             }
-            // options.picture false = background only (1.5.3 base-layer glass);
-            // glass that is not a 1.5.3 registry entry (options.registry
-            // unset: 2.0's own controls) reserves its area in 1.5.3's picture
-            // (`area` = the host's real on-screen rect: `box` above has only left/top —
-            // reserving with box.width / box.height gave NaN, and 1.5.3's capture
-            // then took every picture at NaN size: nothing of the page showed)
+            // options.picture false = background only (1.5.3 base-layer glass)
             const cpuGrade = o.grade && (o.under || !gradeOnGpu()) ? o.grade : null;
-            const key = drawBehind(back, box, cpuGrade, { picture: o.picture !== false, reserve: o.registry ? null : areaKey, area: rect, self: host, extent, layer, width: gw + 2 * PAD_X, height: gh + PAD_TOP + padBottom });
+            const key = drawBehind(back, box, cpuGrade, { picture: o.picture !== false, self: host, extent, layer, width: gw + 2 * PAD_X, height: gh + PAD_TOP + padBottom });
             // options.under(ctx, box): paint more on top of the page picture —
             // other GLASS this one sits on (the page picture leaves glass out).
             // The tab bar's lifted lens draws the bar's own glass and items
@@ -639,7 +631,6 @@ export function attachGlass(host, options = {}) {
     offPicture();
     offBackdrop();
     offLive();
-    releaseArea(areaKey);
     canvas.remove();
     // GP2 change 13: the outline's field and what text glass changed on the host
     offStale();

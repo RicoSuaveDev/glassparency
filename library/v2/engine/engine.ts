@@ -34,6 +34,13 @@
 //      the page from its OWN edge (theirs bent it from the body's, which shows
 //      as streaks once a droplet is as big as a button: the morph, where each
 //      droplet is a whole glass circle). Without droplets nothing changes.
+//  22. backdrop canvases in CPU memory (touch devices): the 2D canvases the backdrop is painted
+//      into are made with willReadFrequently. Safari draws a 2D canvas on the GPU, and an upload of
+//      one to WebGL first waits for that drawing: 20 ms and more for a few kB while scrolling
+//      (iPhone 16 simulator). From CPU memory it is a copy (upload time per frame about halved).
+//  21. double-buffered uploads (off by default, setGlassDoubleBuffer(true)): a whole new backdrop
+//      picture is written into a second texture, the one the GPU did not read last frame, and the
+//      two trade places. Partial uploads (`part`) stay in place: they need the rest of the picture.
 //  17. no canvas copies: where the browser has WebGL2 on an OffscreenCanvas, the shared context
 //      draws on one, sized to each glass in turn, and hands the frame to the glass's own canvas
 //      with transferToImageBitmap -> ImageBitmapRenderingContext (a GPU handoff), instead of
@@ -205,7 +212,7 @@ export type GlassLens = {
      * on it; omitted, its bounding box is read (and a canvas shown scaled is not slid). null = not now.
      * Not with `part`, `live` layers, a front layer or a glass scaled on screen.
      */
-    slide?: () => { key: string; anchor: 'page' | 'window' | 'mixed' | 'split'; density?: number; winKey?: string; winLayers?: (box: { left: number; top: number }) => LiveLayer[]; origin?: { x: number; y: number } } | null
+    slide?: () => { key: string; anchor: 'page' | 'window' | 'mixed' | 'split'; density?: number; margin?: number; winKey?: string; winLayers?: (box: { left: number; top: number }) => LiveLayer[]; origin?: { x: number; y: number } } | null
     refract: number
     magnify: number
     dispersion: number
@@ -2186,6 +2193,21 @@ export function setGlassPresentMode(mode: 'auto' | 'bitmap' | 'copy') {
   presentWanted = mode === 'copy' || mode === 'bitmap' ? mode : 'auto'
 }
 const copyIsSlow = () => typeof navigator !== 'undefined' && /\bFirefox\//.test(navigator.userAgent)
+/**
+ * GP2 change 21: double-buffered uploads. Off by default: measured on the iPhone 16 simulator
+ * (slow touch drags, 2026-12-27) it did not shorten the upload stalls (the wait was for the 2D
+ * canvas's own GPU drawing, change 22) and it doubles the backdrop textures' memory.
+ * setGlassDoubleBuffer(true) / window.__glassDouble = true turns it on.
+ */
+let doubleBuffer = typeof window !== 'undefined' && !!(window as unknown as { __glassDouble?: boolean }).__glassDouble
+/** GP2 change 22: the engine's backdrop canvases in CPU memory (default: touch devices; window.__glassCpuCanvas overrides). */
+const cpuCanvases =
+  typeof window !== 'undefined' && (window as unknown as { __glassCpuCanvas?: boolean }).__glassCpuCanvas !== undefined
+    ? !!(window as unknown as { __glassCpuCanvas?: boolean }).__glassCpuCanvas
+    : typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+export function setGlassDoubleBuffer(on: boolean) {
+  doubleBuffer = !!on
+}
 
 function createEngine(): GlassEngine | null {
   const attrs = { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false }
@@ -2256,7 +2278,10 @@ function createEngine(): GlassEngine | null {
   // Each view keeps its own pair of textures, so a frame that only moves the light re-uses them.
   const layer = () => {
     const canvas = document.createElement('canvas')
-    return { canvas, ctx: canvas.getContext('2d') }
+    // GP2 change 22 (touch devices): kept in CPU memory (willReadFrequently). Safari draws a 2D
+    // canvas on the GPU, and uploading one to WebGL first waits for its drawing to finish: 20 ms
+    // and more for a few kB while scrolling (iPhone 16 simulator). From CPU memory an upload is a copy.
+    return { canvas, ctx: canvas.getContext('2d', cpuCanvases ? { willReadFrequently: true } : undefined) }
   }
   const filters = (mipmapped: boolean) => {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
@@ -2273,7 +2298,23 @@ function createEngine(): GlassEngine | null {
     return tex
   }
   /** A picture on the GPU, and the size its storage was made for (0 = none yet). */
-  type Picture = { tex: WebGLTexture | null; w: number; h: number }
+  type Picture = { tex: WebGLTexture | null; w: number; h: number; spare?: { tex: WebGLTexture | null; w: number; h: number } }
+  /** Deletes a picture's textures (and its spare, GP2 change 21). */
+  const dropPicture = (pic?: Picture | null) => {
+    if (!pic) return
+    if (pic.tex) gl.deleteTexture(pic.tex)
+    if (pic.spare?.tex) gl.deleteTexture(pic.spare.tex)
+    pic.tex = null
+    pic.spare = undefined
+    pic.w = pic.h = 0
+  }
+  /** GP2 change 21: trades a picture's texture for its spare (the one the GPU read longer ago). */
+  const toSpare = (pic: Picture) => {
+    const s = (pic.spare ??= { tex: null, w: 0, h: 0 })
+    ;[pic.tex, s.tex] = [s.tex, pic.tex]
+    ;[pic.w, s.w] = [s.w, pic.w]
+    ;[pic.h, s.h] = [s.h, pic.h]
+  }
   /** A part of a picture, in its px, the top row first. */
   type Part = { x: number; y: number; w: number; h: number }
   /** The part to upload, copied out of its canvas pixel for pixel (see `upload`). */
@@ -2303,10 +2344,13 @@ function createEngine(): GlassEngine | null {
    * that one is uploaded: browsers do not agree on which part of a canvas a sub-rectangle upload
    * takes once it is flipped, as these are.)
    */
-  const upload = (to: Picture, from: HTMLCanvasElement, mipmapped: boolean, part?: Part | null): Part | null => {
+  const upload = (to: Picture, from: HTMLCanvasElement, mipmapped: boolean, part?: Part | null, swap = false): Part | null => {
     const tUp = perf.on ? performance.now() : 0 // GP2 change 14
     const w = from.width
     const h = from.height
+    // GP2 change 21: a whole picture goes into the texture the GPU did not read last
+    // (`swap`: the backdrop's pictures only; the mirror's are rendered into and traded elsewhere)
+    if (swap && doubleBuffer && !part) toSpare(to)
     if (room(to, w, h, mipmapped)) part = null
     if (part && strip.ctx) {
       // The canvas it is copied into only grows (a canvas given a new size is made anew): a part
@@ -3544,7 +3588,9 @@ function createEngine(): GlassEngine | null {
         }
         /** Paints one texture with its margins (`bare`: none), into `c` sized bw x bh; its new state. */
         const paintOne = (anchor: string, key: string, mv: Motion, bare: boolean, take: (bw: number, bh: number) => CanvasRenderingContext2D, layerName?: 'page' | 'window'): Slid => {
-          const ahead = (speed: number) => (bare ? 0 : SLIDE.base + Math.min(SLIDE.most, Math.max(0, speed) * SLIDE.ahead))
+          // (slide.margin: the painter's own least margin, e.g. a phone's: wide, so a slow scroll
+          // does not run out of it every few frames)
+          const ahead = (speed: number) => (bare ? 0 : Math.max(SLIDE.base, slide?.margin ?? 0) + Math.min(SLIDE.most, Math.max(0, speed) * SLIDE.ahead))
           // (content heading right (+x) is read further left: the margin on the left)
           const l = Math.round(ahead(mv.x))
           const rr = Math.round(ahead(-mv.x))
@@ -4046,7 +4092,7 @@ function createEngine(): GlassEngine | null {
       // GP2 change 16: the painted backdrop is the base; the live layers go over it on the GPU
       if (layers) {
         p.base ??= { tex: null, w: 0, h: 0 }
-        upload(p.base, layers.back.canvas, false)
+        upload(p.base, layers.back.canvas, false, null, true)
         p.held = null
       }
       // GP2 change 18: a sliding base is cut to the canvas as it is composited
@@ -4056,7 +4102,7 @@ function createEngine(): GlassEngine | null {
       const baseUv = q ? { u0: (q.l - slidX) / q.tw, v0: (q.t - slidY) / q.th, u1: (q.l - slidX + curW) / q.tw, v1: (q.t - slidY + curH) / q.th } : undefined
       if (!(bw && bh && p.base?.w && composeLive(p, liveLayers, bw, bh, m.width, baseUv))) gl.bindTexture(gl.TEXTURE_2D, p.back.tex ?? blank.back)
       gl.viewport(0, 0, devW, devH)
-    } else if (p && layers) p.held = upload(p.back, layers.back.canvas, true, part)
+    } else if (p && layers) p.held = upload(p.back, layers.back.canvas, true, part, true)
     else gl.bindTexture(gl.TEXTURE_2D, p?.back.tex ?? blank.back)
     // GP2 change 18: the window's texture of a split sliding backdrop
     gl.activeTexture(gl.TEXTURE10)
@@ -4066,7 +4112,7 @@ function createEngine(): GlassEngine | null {
       const ch = Math.max(2, Math.ceil((curH * p.sl.bd) / 2 ** p.sl.skip))
       if (!composeInto((p.win ??= { tex: null, w: 0, h: 0 }), gl.TEXTURE10, winLive, cw, ch, curW, null)) gl.bindTexture(gl.TEXTURE_2D, blank.back)
       gl.viewport(0, 0, devW, devH)
-    } else if (p?.slw && winPaint) upload((p.win ??= { tex: null, w: 0, h: 0 }), winLayer.canvas, true)
+    } else if (p?.slw && winPaint) upload((p.win ??= { tex: null, w: 0, h: 0 }), winLayer.canvas, true, null, true)
     else gl.bindTexture(gl.TEXTURE_2D, (p?.slw && p.win?.tex) || blank.back)
     gl.activeTexture(gl.TEXTURE1)
     if (p && layers?.front && fronted) upload(p.front, layers.front.canvas, false)
@@ -4780,9 +4826,9 @@ function createEngine(): GlassEngine | null {
         mirrored.delete(v)
         turning.delete(v)
         clearTimeout(a.timer)
-        gl.deleteTexture(a.pic.tex)
-        gl.deleteTexture(a.was.tex)
-        gl.deleteTexture(a.next.tex)
+        dropPicture(a.pic)
+        dropPicture(a.was)
+        dropPicture(a.next)
       }
       const p = painted.get(v)
       if (!p) return
@@ -4793,8 +4839,10 @@ function createEngine(): GlassEngine | null {
         shapeTex.delete(v)
         gl.deleteTexture(sh.tex)
       }
-      gl.deleteTexture(p.back.tex)
-      gl.deleteTexture(p.front.tex)
+      dropPicture(p.back)
+      dropPicture(p.front)
+      dropPicture(p.base)
+      dropPicture(p.win)
     },
     wake,
     drawn: (canvas: HTMLCanvasElement) => drawnCount.get(canvas) ?? 0,

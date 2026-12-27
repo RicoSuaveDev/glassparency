@@ -61,7 +61,7 @@ import {
   glassMenu,
   glassSelect,
 } from './actions';
-import { start } from '../standalone';
+import { start } from '../v2/standalone';
 
 // The plain-JS API under the module's names (the same functions as "glassparency/vanilla").
 export {
@@ -73,7 +73,7 @@ export {
   configure as configureGlass,
   addPresets as addGlassPresets,
   toast as glassToast,
-} from '../standalone';
+} from '../v2/standalone';
 export { ensureGlass };
 
 // --- v-glass ------------------------------------------------------------------------------

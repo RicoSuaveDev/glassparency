@@ -99,8 +99,7 @@ function placeLayer(retake = true) {
   const root = picture?.getPictureRoot();
   if (root && layer && layer.parentNode !== root) {
     root.appendChild(layer);
-    // inside the root it covers the root (absolute: snapDOM copies a fixed
-    // element wrongly); panels are placed relative to it (Placed)
+    // inside the root it covers the root (absolute, not fixed); panels are placed relative to it (Placed)
     if (getComputedStyle(root).position === 'static') root.style.position = 'relative';
     layer.style.position = 'absolute';
     // no stacking context of its own here: each overlay's box (Overlay) is

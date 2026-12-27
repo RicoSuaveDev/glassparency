@@ -1,43 +1,23 @@
 /**
  * =============================================================================
  * v2/engine/pagePicture.js — what every 2.0 engine glass reads as "the page
- * behind me": Glassparency 1.5.3's page picture (../legacy/snapshot.js,
- * verbatim) plus 1.5.3's background pass. Glassparency 2.0 library.
+ * behind me". Glassparency 2.0 library.
  * =============================================================================
- * 2026-12-14 (plan Phase 1, RTB): 2.0 used to take its OWN picture here (the
- * whole root, at 2x, with its own copy of 1.5's scheduling). 2.0 is 1.5.3
- * with a new renderer, so the picture is now 1.5.3's, exactly as 1.5.3 took
- * it (snapshot.js, restored verbatim into ../legacy/):
- *   - only the area round the floating glass + global.snapshot.margin (480),
- *     at global.snapshot.scale (1x), the 8192 px cap, fullPage / mobileScale;
- *   - retaken when the root's DOM really changes (1.5.3's MutationObserver
- *     filter), debounced 120 ms / at most every 300 ms / backoff on failure,
- *     never mid-scroll, after a scroll box moved, after the window slid past
- *     the picture, on resize, on a theme change, not in a hidden tab;
- *   - reserveSnapshotArea / needPicture for glass about to appear.
- * Live glass (live.js, Chromium) is not in snapshot.js's "floating glass"
- * (it bends the real page), as in 1.5.3.
+ * The page behind a glass is captured by our own capture engine
+ * (../capture/): each glass captures only what is behind it, walked again
+ * only where the page changed, on the frame it is drawn (no capture timer, no
+ * wait between captures); a <video> / <canvas> behind glass plays live.
  *
- * What this module still adds, for the engine (attachGlass.js):
- *   drawBehind(ctx, box, grade, opts)  paints the backdrop pass, then the
- *        part of the picture behind `box`: the picture was taken at window
- *        rect (x, y, w, h) at scroll (scrollX, scrollY), so now it lies at
- *        x - (scrollX now - scrollX), same for y — 1.5.3's GlassCanvas slid
- *        its texture exactly like that between pictures.
- *   Material grades (Apple's measured colour curves) — the 2.0 LOOK, applied
- *        to a copy of the picture once per new picture.
+ * What this module adds, for the engine (attachGlass.js):
+ *   drawBehind(ctx, box, grade, opts)  paints the backdrop pass, then what the
+ *        capture engine captured behind `box`.
+ *   Material grades (Apple's measured colour curves) — the 2.0 LOOK.
  *   The 2.0 API the 2.0 controls call (setPictureRoot, invalidate,
  *        beforePicture, onPicture, getPictureRoot, the CSP nonce).
- *
- * 2.0's own (Apple) controls are not 1.5.3 registry entries yet (plan Phase
- * 3 moves them onto 1.5.3's code), so snapshot.js's capture rect doesn't know
- * them: until then each one reserves its area with 1.5.3's own
- * reserveSnapshotArea (drawBehind opts.reserve). TEMPORARY — goes with Phase 3.
  * =============================================================================
  */
 import { addGlassPresets, getGlobal as legacyGlobal, glassRoot } from '../legacy/config';
-import { needPicture, reserveSnapshotArea, scheduleSnapshot, setSnapshotNonce, snapshot, startSnapshots, subscribeSnapshot } from '../legacy/snapshot';
-// 2.1: the selective capture engine is the default backdrop (setGlassCaptureEngine below)
+// the capture engine: the backdrop of every glass
 import * as captureModule from '../capture/index.js';
 
 // --- Material grades ----------------------------------------------------------
@@ -54,8 +34,8 @@ import * as captureModule from '../capture/index.js';
 //
 // A grade = { name, points: [[in, out], …] (grey curve, sRGB, rising `in`),
 //             chroma: q, max?: 0–255 }.
-// The page picture is graded ONCE per grade (when a new picture arrives) and
-// the glass reads the graded copy: no per-frame pixel work.
+// Graded on the GPU by default (setGlassGradeMode); 'cpu' grades each
+// captured layer once, when it is painted (the capture engine's postProcess).
 
 /** 256-entry table of the grey curve (piecewise linear between the points). */
 function curveOf(points) {
@@ -104,45 +84,6 @@ function gradeCanvas(src, grade) {
   return out;
 }
 
-// =============================================================================
-// Taking the picture — Glassparency 1.5's snapshot.js, ported whole
-// =============================================================================
-// Everything 1.5 did to keep its page picture current, as 1.5 did it
-// (client/src/glass/snapshot.js), on 2.0's one picture of the root:
-//   - retaken only when the page ACTUALLY changes (MutationObserver on the
-//     root, subtree: nodes, text, attributes), debounced (debounceMs 120),
-//     at most every minIntervalMs (300), and a page that never stops changing
-//     (an endless animation) still gets one at most debounceMs +
-//     minIntervalMs after the first change asked;
-//   - NOT counted as changes (1.5's filter, line for line): what snapDOM
-//     itself does to the live page while it copies (busy), text "changes"
-//     to the same text, the glass's own nodes ([data-glass-host]: canvases,
-//     squish transforms, presses), our data-glass* bookkeeping, style
-//     changes that only touch --glass-* / --gp-* variables;
-//   - never mid-scroll (a torn picture): waits until scrolling has rested
-//     180 ms; a scroll BOX (not the window) that moved = its content slid
-//     inside the picture → retaken 250 ms after (the window's own scroll
-//     only slides the picture: drawBehind reads the root's rect);
-//   - window resize → retaken 250 ms after;
-//   - light ↔ dark (1.5's theme, 2.0's config / colour scheme, a class on
-//     <html> / <body>) → retaken at once (30 ms, the min interval skipped);
-//   - a hidden tab (1.5's power saving) takes none; the one that was due is
-//     taken when the tab is shown again;
-//   - a failed capture backs off (minIntervalMs × 2^n, ≤ 30 s), warns once;
-//   - snapDOM is downloaded with the first picture, not with the page;
-//   - 1.5's snapDOM plugins: left-out elements hidden IN PLACE (opacity 0 —
-//     snapDOM's exclude drops margins and shifted everything below), the
-//     ellipsis hold (snapDOM rewrites live "…" text while copying), and
-//     backdrop-filter switched off in the copy (it multiplied the page);
-//   - fast: false (the page keeps painting during a big capture), stats.
-// What differs from 1.5, because 2.0 has a different renderer:
-//   - the picture is of the WHOLE root (each glass reads its own part every
-//     frame, at the root's current place), so 1.5's capture rect, margin,
-//     fullPage and "does the picture cover the glass" checks have nothing
-//     to decide: the window's scroll never needs a new picture;
-//   - window-fixed backgrounds stay IN the picture: 1.5 took them out
-//     because its WebGL background pass drew them; 2.0 has no such pass.
-// =============================================================================
 import { getGlassConfigVersion, subscribeGlassConfig } from '../config';
 import { getGlassTheme, subscribeConfig as subscribeLegacyConfig } from '../legacy/config';
 import { pausedWhileHidden, subscribeGlassPower } from '../legacy/power';
@@ -150,18 +91,16 @@ import { stats } from '../legacy/registry';
 
 
 // =============================================================================
-// The 2.0 API over 1.5.3's snapshot.js
+// The 2.0 API
 // =============================================================================
+let started = false; // a picture root has been set
 let rootPack = null; // the addGlassPresets pack that sets global.root
-let release = null; // startSnapshots()'s stop
 const before = new Set(); // called once the root is known (see beforePicture)
 
 /**
- * Point the picture at the page's content element (2.0's GlassProvider `root`).
- * 1.5.3 read the root from config (global.root, a selector), so the element
- * gets a marker attribute and global.root becomes that selector; a selector
- * given as-is is used as-is. Then 1.5.3's snapshots start (1.5.3: each
- * floating canvas called startSnapshots on mount).
+ * Point the capture at the page's content element (2.0's GlassProvider `root`).
+ * The config reads the root as a selector (global.root), so the element gets
+ * a marker attribute and global.root becomes that selector.
  */
 export function setPictureRoot(el) {
   if (!el) return;
@@ -170,30 +109,21 @@ export function setPictureRoot(el) {
   rootPack = addGlassPresets({ global: { root: '[data-glass-picture-root]' } });
   backdropEls = null;
   for (const fn of before) fn(el);
-  rootEl = el;
-  startPictures();
+  started = true;
   wakeLive();
 }
-let rootEl = null;
-/** (Re)starts what pictures the page: snapDOM's page pictures, or nothing for the capture engine (it walks on demand). */
-function startPictures() {
-  release?.();
-  release = captureEngine === 'snapshot' ? startSnapshots() : () => {};
-}
 
-/** The element the picture is of (1.5.3's glassRoot(); null until set). */
-export const getPictureRoot = () => (release ? glassRoot() : null);
+/** The element the capture is of (glassRoot(); null until set). */
+export const getPictureRoot = () => (started ? glassRoot() : null);
 
-/** The page changed: take a new picture (1.5.3's scheduleSnapshot). */
+/** The page changed: capture again where it did. */
 export function invalidate() {
-  if (captureEngine === 'walker') walkerCapture?.invalidate();
-  else scheduleSnapshot();
+  walkerCapture?.invalidate();
 }
 
 /**
  * Be called with the root once it is known (Present.jsx moves its overlay
- * layer into the root, so a dim is in the picture). 1.5.3's snapshot.js has
- * no per-capture hook; the layer only has to move once. Returns the unsubscribe.
+ * layer into the root, so a dim is captured). Returns the unsubscribe.
  */
 export function beforePicture(fn) {
   before.add(fn);
@@ -202,28 +132,18 @@ export function beforePicture(fn) {
   return () => before.delete(fn);
 }
 
-/** Be told when a new picture is ready (1.5.3's subscribeSnapshot). Returns the unsubscribe. */
+/** Be told when a glass's capture changed (a region walked again). Returns the unsubscribe. */
 export function onPicture(fn) {
-  const off = subscribeSnapshot(fn);
   pictureListeners.add(fn);
-  return () => {
-    off();
-    pictureListeners.delete(fn);
-  };
+  return () => pictureListeners.delete(fn);
 }
-// (the capture engine's "new picture": a region walked again because the page under it changed)
 const pictureListeners = new Set();
-// a new picture: the root's DOM may have changed, re-read its backdrop elements
-subscribeSnapshot(() => {
-  backdropEls = null;
-});
 
-/** CSP nonce: snapshot.js's one <style> (1.5.3 setSnapshotNonce) and noSelect.js's. */
+/** CSP nonce for the engine's one <style> (noSelect.js). */
 let styleNonce = '';
 export const pictureNonce = () => styleNonce;
 export const setPictureNonce = (n) => {
   styleNonce = n || '';
-  setSnapshotNonce(n);
 };
 
 /**
@@ -233,61 +153,18 @@ export const setPictureNonce = (n) => {
  * @param grade optional material grade (the graded copy of the picture is drawn).
  * @param opts  { picture: false } = the backdrop pass only — 1.5.3's BASE-layer
  *              glass never saw page HTML (its canvas sat under the page and
- *              refracted the background only). { reserve: key, area: DOMRect }
- *              = keep that on-screen rect in the picture (2.0's own controls,
- *              until Phase 3).
+ *              refracted the background only). { self: the glass element }.
  * @returns a key that changes when what is drawn changes (the engine
  *          re-uploads only then), or null when there is nothing yet.
  */
 export function drawBehind(ctx, box, grade = null, opts = {}) {
-  if (!release) return null;
-  // 1. the background pass (1.5.3 drew it under everything, every frame); a split sliding
-  // backdrop (engine GP2 change 18) paints it alone (opts.layer 'window') and the page alone ('page')
+  if (!started) return null;
+  // 1. the background pass (drawn under everything, every frame); a split sliding backdrop
+  // (engine GP2 change 18) paints it alone (opts.layer 'window') and the page alone ('page')
   const bk = opts.layer === 'page' ? null : drawBackdrop(ctx, box, grade);
   if (opts.picture === false || opts.layer === 'window') return bk === null ? null : `bk:${bk}`;
-  // EXPERIMENTAL (2.1, branch experimental): the selective capture engine instead of the page picture
-  if (captureEngine === 'walker') return drawBehindWalker(ctx, box, grade, opts, bk);
-  // opts.area = the glass's on-screen rect {left, top, right, bottom} (a
-  // DOMRect). Checked: a NaN here goes straight into 1.5.3's capture rect.
-  const a = opts.area;
-  if (opts.reserve && a && Number.isFinite(a.left) && Number.isFinite(a.top) && Number.isFinite(a.right) && Number.isFinite(a.bottom)) {
-    const pad = 24; // (snapshot.js pictureCoversGlass: room for the rim to bend in a little page)
-    reserveSnapshotArea(opts.reserve, { left: a.left - pad, top: a.top - pad, right: a.right + pad, bottom: a.bottom + pad });
-  } else if (!opts.reserve) needPicture(); // (1.5.3: a floating canvas that drew glass asked for this every frame)
-  const s = snapshot;
-  if (!s.canvas) return bk === null ? null : `bk:${bk}`;
-  // 2. the picture, slid by the scroll since it was taken
-  let src = s.canvas;
-  const x = s.x - (window.scrollX - s.scrollX);
-  const y = s.y - (window.scrollY - s.scrollY);
-  if (grade) {
-    // only the picture's rows round this glass get graded (see gradedPicture);
-    // the glass canvas's own height in device px is more than its CSS px: room to spare
-    const k = s.h ? s.canvas.height / s.h : 1;
-    const from = box.top - y - 128;
-    const to = box.top - y + (ctx.canvas?.height || 0) + 128;
-    src = gradedPicture(grade, from * k, to * k);
-  }
-  const dx = x - box.left;
-  const dy = y - box.top;
-  // A glass kept IN the picture ([data-glass-in-picture], snapshot.js leftOut) must not see
-  // itself there — its own glass, text and any glass inside it (e.g. a pill's button): its own
-  // box is left out of what it draws, so it shows what is behind it, as unmarked glass does.
-  // Other glass still sees it. (opts.self = the glass element; unmarked glass: no change.)
-  const self = opts.self;
-  // (marked itself or on an ancestor, as snapshot.js leftOut reads it)
-  if (self && self.closest?.('[data-glass-in-picture]')) {
-    const r = self.getBoundingClientRect();
-    const rad = Math.min(r.height / 2, r.width / 2, parseFloat(getComputedStyle(self).borderTopLeftRadius) || 0);
-    ctx.save();
-    ctx.beginPath();
-    ctx.rect(-1e5, -1e5, 2e5, 2e5);
-    ctx.roundRect(r.left - box.left, r.top - box.top, r.width, r.height, rad);
-    ctx.clip('evenodd');
-    ctx.drawImage(src, dx, dy, s.w, s.h);
-    ctx.restore();
-  } else ctx.drawImage(src, dx, dy, s.w, s.h);
-  return `${grade ? grade.name : ''}:${s.version}:${Math.round(dx * 4)}:${Math.round(dy * 4)}:${bk ?? ''}`;
+  // 2. what the capture engine captured behind it
+  return drawBehindWalker(ctx, box, grade, opts, bk);
 }
 
 // --- Where material grades run (2.1) -----------------------------------------------------------
@@ -317,45 +194,39 @@ export function onLive(fn) {
 }
 /** The live layers behind `host` for the glass engine (canvas CSS px from `box`), or null (none / drawn on the CPU). */
 export function liveLayersFor(host, box) {
-  if (captureEngine !== 'walker' || liveMode !== 'gpu' || !walkerCapture) return null;
+  if (liveMode !== 'gpu' || !walkerCapture) return null;
   const r = walkerRegions.get(host);
   if (!r || !r.gpuLive) return null;
   return r.gpuLayers(box);
 }
 
-// --- The capture engine (../capture/): the default backdrop since 2.1 ----------------------------
-// 'walker' (default): each glass captures only what is behind it, with the DOM walker (one walk for
-// every glass that needs one, region layers cached, <video> / <canvas> live on the GPU, no
-// whole-page snapDOM picture, snapDOM never loaded). 'snapshot': 2.0's snapDOM page picture.
-// If the capture engine ever throws, the page falls back to 'snapshot' by itself (warned once).
-let captureEngine = 'walker';
+// --- The capture engine (../capture/) ---------------------------------------------------------
+// Each glass captures only what is behind it, with the DOM walker: one walk for every glass that
+// needs one, region layers cached, <video> / <canvas> live on the GPU.
 let walkerCapture = null;
-let walkerRegions = new WeakMap(); // glass element -> its capture region
-const walkerModule = captureModule;
+let touchMode = false; // (touch devices: bands, 1x, wide slide margins)
+const walkerRegions = new WeakMap(); // glass element -> its capture region
 
-export function setGlassCaptureEngine(kind) {
-  const next = kind === 'snapshot' ? 'snapshot' : 'walker';
-  if (next === captureEngine) return;
-  captureEngine = next;
-  if (captureEngine !== 'walker' && walkerCapture) {
-    walkerCapture.destroy();
-    walkerCapture = null;
-    walkerRegions = new WeakMap();
-  }
-  if (rootEl) startPictures();
-  backdropChanged();
-}
-export const getGlassCaptureEngine = () => captureEngine;
 /** The capture engine instance (stats, regions), null until a glass first draws with it. */
 export const getWalkerCapture = () => walkerCapture;
 
 function walker() {
-  if (walkerCapture || !walkerModule) return walkerCapture;
-  walkerCapture = walkerModule.createCapture({
+  if (walkerCapture) return walkerCapture;
+  // touch devices (phones, tablets); window.__glassBands: a test override
+  const touch = typeof window !== 'undefined' && window.__glassBands !== undefined ? !!window.__glassBands : typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  touchMode = touch;
+  walkerCapture = captureModule.createCapture({
     root: glassRoot() || document.body,
     // glass never sees glass (each glass's own element is a target too), except [data-glass-in-picture]
     ignore: '[data-glass-ignore], [data-capture-ignore], [data-glass-host]:not([data-glass-in-picture]):not([data-glass-in-picture] *), [data-glass-host] > canvas',
     pad: 48,
+    // touch devices (phones, tablets): page-anchored bands, captured once each as they come near
+    // and slid with the page (capture/index.js opt.bands); desktop keeps the one-area capture
+    bands: touch,
+    cpuCanvases: touch && (typeof window === 'undefined' || window.__glassCpuCanvas !== false),
+    // touch devices: captured at 1x (what the glass shows is refracted and mostly blurred; a
+    // quarter of the pixels of 2x to paint and upload)
+    scale: touch ? (typeof window !== 'undefined' && window.__glassScale) || 1 : null,
     // the page colour is filled in by the engine where nothing paints; the backdrop pass is drawn first
     pageBackground: false,
     postProcess: (canvas, region) => {
@@ -365,6 +236,18 @@ function walker() {
       gradeRows(c, 0, canvas.height, g, (region.curve ??= curveOf(g.points)));
     },
   });
+  // Light <-> dark (the glass theme: 1.5's config / 2.0's colour scheme): everything is captured
+  // again at once and the backdrop pass repainted (the page-picture code that did this went with
+  // snapDOM; the capture engine also sees <html> / <body> attributes and the system scheme itself)
+  let theme = getGlassTheme();
+  const onTheme = () => {
+    if (getGlassTheme() === theme) return;
+    theme = getGlassTheme();
+    walkerCapture?.invalidate();
+    backdropChanged();
+  };
+  subscribeLegacyConfig(onTheme);
+  subscribeGlassConfig(onTheme);
   walkerCapture.onChange((region) => {
     // a new frame of a live layer the GPU composites: only that glass re-composites
     if (region.gpuLive && region.version === region.seenVersion) {
@@ -372,6 +255,7 @@ function walker() {
       return;
     }
     region.seenVersion = region.version;
+    backdropEls = null; // (the root's DOM may have changed: re-read its backdrop elements)
     for (const fn of pictureListeners) fn();
     // (the glass repaints; the backdrop itself has not changed: a sliding backdrop's key has the
     // region's own version, backdropVersion is left alone)
@@ -381,9 +265,9 @@ function walker() {
   return walkerCapture;
 }
 
-let walkerFailed = false;
+let walkerWarned = false;
 /**
- * The page-picture path's self cut-out (drawBehind): for a glass marked [data-glass-in-picture]
+ * The self cut-out: for a glass marked [data-glass-in-picture]
  * (itself or an ancestor), a clip that leaves out its own box; null for any other glass.
  */
 function selfClipOf(self, box) {
@@ -401,9 +285,9 @@ function drawBehindWalker(ctx, box, grade, opts, bk) {
   try {
     return drawBehindWalkerNow(ctx, box, grade, opts, bk);
   } catch (err) {
-    if (!walkerFailed) console.warn('glassparency: the capture engine failed; using page pictures (snapDOM) instead', err);
-    walkerFailed = true;
-    setGlassCaptureEngine('snapshot');
+    // (shown with the backdrop pass alone this frame; tried again on the next)
+    if (!walkerWarned) console.warn('glassparency: the capture engine failed', err);
+    walkerWarned = true;
     return bk === null ? null : `bk:${bk}`;
   }
 }
@@ -422,15 +306,16 @@ function drawBehindWalkerNow(ctx, box, grade, opts, bk) {
     r.invalidate();
   }
   // A glass kept IN the picture ([data-glass-in-picture]) must not see itself there: its own box
-  // is left out of what it draws, exactly as the page-picture path does (drawBehind; lost when
-  // this path was written: a slider's lens refracted its own resting knob, a ring on press).
+  // is left out of what it draws (else a slider's lens refracted its own resting knob, a ring on press).
   const selfClip = selfClipOf(host, box);
   if (selfClip) {
     ctx.save();
     selfClip(ctx);
   }
   // Live layers on the GPU: only the static layers under them are painted here.
-  r.gpuLive = liveMode === 'gpu' && !grade && r.live && r.gpuLayers(box) !== null;
+  // (band regions too: each band is a layer the GPU places, uploaded once, so scrolling uploads nothing)
+  // (not with a self cut-out: GPU layers can't leave the glass's own box out)
+  r.gpuLive = liveMode === 'gpu' && !grade && !selfClip && (r.live || r.banded) && r.gpuLayers(box) !== null;
   if (r.gpuLive) {
     r.drawBase(ctx, box);
     if (selfClip) ctx.restore();
@@ -454,7 +339,14 @@ function drawBehindWalkerNow(ctx, box, grade, opts, bk) {
  * drawing it.
  */
 export function slideOf(host, grade, how = {}) {
-  if (captureEngine !== 'walker' || walkerFailed || !release) return null;
+  const s = slideOfNow(host, grade, how);
+  // touch devices (1x, cheap): a wide least margin, so a slow scroll does not run out of it (and
+  // paint + upload the backdrop again) every few frames
+  if (s && touchMode) s.margin = 192;
+  return s;
+}
+function slideOfNow(host, grade, how) {
+  if (!started) return null;
   // Background only (options.picture false): what is fixed to the window, and the backdrops where they are in it.
   if (how.picture === false) {
     // (images only: composited on the GPU wherever they are, nothing painted)
@@ -477,6 +369,14 @@ export function slideOf(host, grade, how = {}) {
   if (host.closest?.('[data-glass-in-picture]')) {
     const q = host.getBoundingClientRect();
     const at = `${Math.round((q.left + window.scrollX) * 4)},${Math.round((q.top + window.scrollY) * 4)},${Math.round(q.width * 4)},${Math.round(q.height * 4)}`;
+    // The background pass as images the GPU places (a photo through a tile that scrolls): the
+    // page (with the hole, keyed where the glass is on the page) slides, nothing is painted again
+    // on scroll. Painted together with the background, the tile's clip moving in the window
+    // changed the key on every scrolled frame: painted and uploaded again on every one.
+    if (!how.under && !r.hasFixed && (windowedBackdrop() || backdropsOf().length)) {
+      const layers = windowLayersOf(grade);
+      if (layers) return { key: `${pageKey}:self${at}`, winLayers: layers, anchor: 'split', density: r.scale || 2 };
+    }
     return { key: `${pageKey}:${windowKeyOf(grade).key}:${how.under ?? ''}:self${at}`, anchor: 'mixed', density: r.scale || 2 };
   }
   // Glass painted under it (glass on glass): one texture, painted again when that glass is drawn again or the page scrolls.
@@ -631,79 +531,13 @@ function windowedBackdrop() {
  * @returns false when there is no picture root yet
  */
 export function drawUnder(ctx, box) {
-  if (!release) return false;
+  if (!started) return false;
   drawBackdrop(ctx, box, null);
-  if (captureEngine === 'walker') {
-    // one small walk of just that box, painted straight into ctx. The glass is included, as drawn
-    // (its canvas): the label's colour has to read against the glass as it shows, as 2.0's page
-    // picture (which had the glass canvases in it) gave it.
-    const cap = walker();
-    if (cap && box.width > 0 && box.height > 0) cap.paintArea(ctx, box, { withTargets: false, ignore: '[data-glass-ignore], [data-capture-ignore]' });
-    return true;
-  }
-  const s = snapshot;
-  if (s.canvas && s.w && s.h) {
-    const x = s.x - (window.scrollX - s.scrollX);
-    const y = s.y - (window.scrollY - s.scrollY);
-    ctx.drawImage(s.canvas, x - box.left, y - box.top, s.w, s.h);
-  }
+  // one small walk of just that box, painted straight into ctx. The glass is included, as drawn
+  // (its canvas): the label's colour has to read against the glass as it shows.
+  const cap = walker();
+  if (cap && box.width > 0 && box.height > 0) cap.paintArea(ctx, box, { withTargets: false, ignore: '[data-glass-ignore], [data-capture-ignore]' });
   return true;
-}
-
-/** Let go of a box's reservation (attachGlass dispose). */
-export const releaseArea = (key) => reserveSnapshotArea(key, null);
-
-/**
- * Keep an on-screen rect (window px: a DOMRect) in 1.5.3's page picture, for
- * the auto text colour (useGlassText.js). Added 2026-12-23: auto text read
- * only the picture that some drawn glass had asked for, so on a page where
- * nothing was drawing glass (2.0 segmented bars at rest: their pill is
- * opaque, the lens hidden) there was no picture at all, and the labels went
- * by the plain page colour (always dark ink on a dark page). Takes a new
- * picture only when the current one doesn't cover the rect (1.5.3's own
- * reserveSnapshotArea rule). Release with releaseArea(key).
- */
-export function reserveArea(key, a) {
-  if (!release || !a || ![a.left, a.top, a.right, a.bottom].every(Number.isFinite)) return;
-  reserveSnapshotArea(key, { left: a.left, top: a.top, right: a.right, bottom: a.bottom });
-}
-
-/**
- * The picture graded, strip by strip: only the rows a graded glass actually
- * draws from (rows y0 .. y1, canvas px) are graded, each strip once per
- * picture per grade. Grading the whole picture (a whole-page picture on a
- * phone, twice: the tab bar's bar and selection grades) took far longer than
- * the capture itself and froze the page after every new picture
- * (2026-12-25, the showcase on an iPhone). The rest is the ungraded copy,
- * which nothing graded draws from.
- */
-const BAND = 256; // canvas rows per strip
-let gradedFor = -1;
-const graded = new Map(); // grade name → { canvas, ctx, curve, done }
-function gradedPicture(grade, y0, y1) {
-  const src = snapshot.canvas;
-  if (gradedFor !== snapshot.version) {
-    graded.clear();
-    gradedFor = snapshot.version;
-  }
-  let g = graded.get(grade.name);
-  if (!g) {
-    const canvas = document.createElement('canvas');
-    canvas.width = src.width;
-    canvas.height = src.height;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    ctx.drawImage(src, 0, 0);
-    g = { canvas, ctx, curve: curveOf(grade.points), done: new Uint8Array(Math.ceil(src.height / BAND)) };
-    graded.set(grade.name, g);
-  }
-  const a = Math.max(0, Math.floor(y0 / BAND));
-  const b = Math.min(g.done.length - 1, Math.floor(y1 / BAND));
-  for (let i = a; i <= b; i++) {
-    if (g.done[i]) continue;
-    gradeRows(g.ctx, i * BAND, Math.min(BAND, src.height - i * BAND), grade, g.curve);
-    g.done[i] = 1;
-  }
-  return g.canvas;
 }
 
 // =============================================================================

@@ -84,14 +84,12 @@ const README_NAME = 'glassparency'; // the package name README.md is written wit
 const ADAPTERS = join(GLASS_DIR, 'adapters'); // the framework wrappers (Vue, Svelte, Tailwind)
 // The library entries besides index: subpath → source (dist/<subpath>.js / .cjs).
 // Each is a "glassparency/<subpath>" export in package.template.json.
-// GLASSPARENCY 2.0: the package is built from v2/ (V2 below); the 1.5 files at the top of
-// this folder are only what 2.0 still shares with them (and what the build imports from them).
+// GLASSPARENCY 2.0: the package is built from v2/ (V2 below); the files at the top of this
+// folder are only what 2.0 still shares with them (and what the build imports from them).
 const V2 = join(GLASS_DIR, 'v2');
 const LIB_ENTRY = join(V2, 'index.js'); // the main entry ("glassparency")
-// The plain-JS API: 2.0's (v2/standalone.js). Everything that imports ../standalone (the Vue /
-// Svelte / Tailwind adapters, npm/standalone-entry.js for the one-file script) is pointed at it
-// by the standalone2 plugin in buildAll, so those wrappers ship on the 2.0 engine unchanged.
-const STANDALONE_15 = join(GLASS_DIR, 'standalone.js');
+// The plain-JS API: v2/standalone.js (the Vue / Svelte / Tailwind adapters and
+// npm/standalone-entry.js, the one-file script, import it).
 const STANDALONE_20 = join(V2, 'standalone.js');
 const ENTRIES = {
   devtools: join(V2, 'devtools.js'), // tuning + debugging (2.0)
@@ -197,26 +195,15 @@ async function buildAll() {
       return null;
     },
   };
-  // 2.0: imports of the 1.5 plain-JS API (../standalone from the adapters and the script
-  // entry) get 2.0's instead.
-  const standalone2 = {
-    name: 'glassparency-standalone-2',
-    enforce: 'pre',
-    async resolveId(source, importer, options) {
-      if (!importer || !/(^|\/)standalone(\.js)?$/.test(source)) return null;
-      const r = await this.resolve(source, importer, { ...options, skipSelf: true });
-      return r && r.id.split('?')[0] === STANDALONE_15 ? STANDALONE_20 : null;
-    },
-  };
   // Everything a site already has (React…) or installs with the
   // package stays an import — never bundled twice.
-  const deps = [...Object.keys(template.peerDependencies), ...Object.keys(template.dependencies)];
+  const deps = [...Object.keys(template.peerDependencies), ...Object.keys(template.dependencies || {})];
   const external = (id) => deps.some((d) => id === d || id.startsWith(`${d}/`)) || id === 'react/jsx-runtime';
   const common = {
     configFile: false,
     root: GLASS_DIR,
     logLevel: 'warn',
-    plugins: [presetPlugin, standalone2, react()],
+    plugins: [presetPlugin, react()],
     define: { __LIQUID_GLASS_VERSION__: JSON.stringify(version) },
   };
 
@@ -442,7 +429,7 @@ function smokeTest(out, pkg) {
       symlinkSync(target, dest, 'dir');
     };
     link(pkg.name, out);
-    for (const d of [...Object.keys(pkg.peerDependencies), ...Object.keys(pkg.dependencies), 'scheduler']) {
+    for (const d of [...Object.keys(pkg.peerDependencies), ...Object.keys(pkg.dependencies || {}), 'scheduler']) {
       const src = join(DEPS_DIR, 'node_modules', d);
       if (existsSync(src)) link(d, src);
     }

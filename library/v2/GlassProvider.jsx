@@ -9,10 +9,10 @@
  *            element), so each control picks its numbers from this. 'auto'
  *            follows the system (prefers-color-scheme) live.
  *
- *   root     what the glass refracts: ONE shared snapDOM picture of this
- *            element (engine/pagePicture.js). A CSS selector, an element or a
- *            React ref. Optional: leave it out when something else already
- *            points the picture at the page (the private lab does that itself,
+ *   root     what the glass refracts: this element, as the capture engine
+ *            captures it behind each glass (engine/pagePicture.js). A CSS
+ *            selector, an element or a React ref. Optional: leave it out when
+ *            something else already points the capture at the page (the private lab does that itself,
  *            after its backdrop PNG has decoded).
  *   ready    optional Promise: the picture is taken after it settles (e.g. an
  *            image the page shows must be decoded first, or the first picture
@@ -47,7 +47,6 @@ import { createContext, useContext, useEffect, useInsertionEffect, useLayoutEffe
 import { checkGlassConfig, configScheme, getGlassConfigVersion, legacyPart, resolveGlass, subscribeGlassConfig } from './config';
 import { addGlassPresets as legacyPresets, applyGlassLook, glassRoot, notifyConfigChanged, subscribeConfig } from './legacy/config';
 import { setIconRenderer } from './legacy/registry';
-import { setSnapshotNonce } from './legacy/snapshot';
 import { defineGlassElement } from './legacy/element';
 import { providerOwnsCss } from './legacy/bridge';
 import glassCss from './legacy/glass.css?inline';
@@ -150,7 +149,7 @@ export function GlassProvider({ scheme: schemeProp, config, root, ready, look, r
     }
   }
   if (renderIcon !== undefined) setIconRenderer(renderIcon);
-  if (nonce !== undefined) setSnapshotNonce(nonce);
+  if (nonce !== undefined) import('./engine/pagePicture.js').then((m) => m.setPictureNonce(nonce));
   useLayoutEffect(() => {
     if (!announce.current) return;
     announce.current = false;
@@ -242,9 +241,8 @@ export function GlassProvider({ scheme: schemeProp, config, root, ready, look, r
       repaintAll(800);
     };
     const onAnim = () => repaintAll(800);
-    // DOM changes can move glass (text rewritten with the same value —
-    // snapDOM does that while capturing — moves nothing; nor do the glass's
-    // own canvases and filters)
+    // DOM changes can move glass (text rewritten with the same value moves
+    // nothing; nor do the glass's own canvases and filters)
     const mo = new MutationObserver((records) => {
       if (records.some((r) => !ownNode(r.target) && (r.type !== 'characterData' || r.oldValue !== r.target.data) && !(r.type === 'attributes' && r.attributeName?.startsWith('data-glass')))) soon();
     });

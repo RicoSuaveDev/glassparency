@@ -4,7 +4,7 @@
 
 - New: glassPerf in "glassparency/devtools" — the engine's frame-phase timers (measure, paint, mirror, upload, draw, copy, frame; views drawn / skipped, uploads, GPU ms where the browser has a GPU timer query, page-picture durations, long tasks) and an on-page HUD (glassPerf.showHud()). Off until started; while off each hook is one flag check.
 - New: material grades run in the glass shader (GPU) by default: no CPU recolouring of the page picture. setGlassGradeMode('cpu') for 2.0's way.
-- Changed: the glass refracts what the new selective DOM capture engine (library/v2/capture/) captures behind it, instead of a snapDOM picture of the page: only what is behind each glass is captured, only where the page changed, with no whole-page capture pauses; a <video> / <canvas> behind glass plays live, composited on the GPU (setGlassLiveMode('cpu') to draw it on the CPU). snapDOM is no longer loaded. setGlassCaptureEngine('snapshot') brings back 2.0's page picture, and the page falls back to it by itself if the capture engine fails. The auto text colour reads the same engine.
+- Changed: the glass refracts what the new selective DOM capture engine (library/v2/capture/) captures behind it, instead of a picture of the whole page: only what is behind each glass is captured, only where the page changed, on the frame it is drawn, with no capture timer and no whole-page capture pauses; a <video> / <canvas> behind glass plays live, composited on the GPU (setGlassLiveMode('cpu') to draw it on the CPU). The page-picture path is removed, and the package has no dependencies left. reserveSnapshotArea is kept and does nothing. The auto text colour reads the same engine.
 - New: on Firefox, frames are handed to each glass's canvas as an ImageBitmap instead of copied (Firefox copies a WebGL canvas through the CPU). setGlassPresentMode('auto' | 'bitmap' | 'copy').
 - Faster on phones: a glass that moves, or a page that scrolls under glass, no longer repaints and re-uploads the glass's backdrop on every frame. The backdrop is painted with a margin round the glass (wider on the side it is heading) and the shader reads it from where the glass is now, so most frames upload nothing (iPhone simulator, bench.html: a moving glass uploads about a tenth as much, a scroll about half). The page and the background fixed to the window slide in two textures, each its own way. The backdrop is painted at the capture's own resolution (2x at most) instead of the screen's (3x on iPhones). Glass on glass, glass scaled by a press and glass over live video slide too.
 - Fixed: on iOS the glass froze for several frames at a time while the page scrolled, then jumped. Safari sends far fewer scroll events than the page moves frames (measured: 30 events for 64 moving frames), and the glass only redrew on an event. The engine now reads the scroll position on every frame once a scroll starts, until the page has been still for 8 frames.
@@ -78,7 +78,7 @@
 ## 1.5.0 — 2026-11-20
 
 - Fixed: WebGL buttons and tab bars froze their refraction until scrolling stopped (worst in Chrome on pages with many live controls). Text-colour readbacks no longer run mid-scroll, auto quality no longer drops (and recompiles shaders) during a scroll, and a busy progress bar no longer makes every canvas redraw every frame.
-- Fixed: floating / tab-bar glass refracted a stale copy of a window-fixed background photo that slid along with the page. snapDOM 3.7 re-inlined the background after it had been removed from page pictures.
+- Fixed: floating / tab-bar glass refracted a stale copy of a window-fixed background photo that slid along with the page. The page picture re-inlined the background after it had been removed from it.
 - Fixed: page pictures are no longer retaken after every scroll (only when glass scrolls in from outside the picture or a scroll box moves), and the glass's own CSS variables changing no longer trigger a new picture.
 - Fixed: morph toolbars stopped animating because the auto-text colour fade replaced the element's own CSS transitions; the fade now runs in JS.
 - Fixed: a pressed switch knob showed 1–3 frames of flat colour before its lens appeared (live glass now syncs in the same frame).
@@ -98,7 +98,7 @@
 
 ## 1.4.0 — 2026-11-18
 
-- Fixed: Safari froze for 5–16 s on glass-heavy pages; page pictures now skip backdrop-filter frost (snapDOM copied the whole page once per CSS-glass pane), and WebGL glass takes over again.
+- Fixed: Safari froze for 5–16 s on glass-heavy pages; page pictures now skip backdrop-filter frost (the page was copied once per CSS-glass pane), and WebGL glass takes over again.
 - Fixed: oversized crystal / frosted rims in Safari (the CSS fallback showed because WebGL glass never took over).
 - Fixed: glass on buttons and tab bars trailed its element while scrolling, in every browser.
 - Fixed: floating glass refracted the wrong part of a window-fixed (background-attachment: fixed) backdrop.

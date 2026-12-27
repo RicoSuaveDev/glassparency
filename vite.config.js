@@ -22,7 +22,11 @@ const reports = {
   name: 'glassparency-test-reports',
   configureServer(server) {
     server.middlewares.use('/__report', (req, res) => {
-      if (req.method !== 'POST') return res.end();
+      // (local test runs only: not through a tunnel such as ngrok)
+      if (req.method !== 'POST' || !/^(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.host || '')) {
+        res.statusCode = 404;
+        return res.end();
+      }
       let body = '';
       req.on('data', (c) => (body += c));
       req.on('end', () => {
@@ -39,6 +43,8 @@ const reports = {
 export default defineConfig({
   base: process.env.BASE_PATH || '/',
   plugins: [react(), reports],
+  // ngrok tunnels (test the dev server on a phone): their hostnames are allowed
+  server: { allowedHosts: ['.ngrok-free.app', '.ngrok-free.dev', '.ngrok.app', '.ngrok.dev', '.ngrok.io'] },
   // (the library's version string, as the package build fills it in)
   define: local ? {} : { __LIQUID_GLASS_VERSION__: JSON.stringify(`${VERSION}+source`) },
   resolve: {
@@ -54,7 +60,7 @@ export default defineConfig({
           { find: /^glassparency\/glass\.config\.json$/, replacement: `${V2}/glass.config.json` },
           { find: /^glassparency$/, replacement: `${V2}/index.js` },
         ],
-    dedupe: ['react', 'react-dom', '@zumer/snapdom'],
+    dedupe: ['react', 'react-dom'],
   },
   build: {
     chunkSizeWarningLimit: 1100,

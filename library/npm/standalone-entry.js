@@ -12,9 +12,9 @@
  * The API itself is in ../standalone.js.
  * =============================================================================
  */
-import { start } from '../standalone';
+import { start } from '../v2/standalone';
 
-export * from '../standalone';
+export * from '../v2/standalone';
 
 if (typeof document !== 'undefined') {
   const script = document.currentScript; // (only set while a classic script runs)

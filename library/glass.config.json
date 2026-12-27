@@ -5,13 +5,6 @@
     "mobileQuery": "(max-width: 860px)",
     "maxDpr": 1.5,
     "bufferScale": 1,
-    "snapshot": {
-      "enabled": true,
-      "debounceMs": 120,
-      "minIntervalMs": 300,
-      "margin": 480,
-      "scale": 1
-    },
     "debugOutlines": false
   },
   "defaults": {

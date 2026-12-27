@@ -52,7 +52,7 @@ import {
   createPopover,
   createMenu,
   createSelect,
-} from '../standalone';
+} from '../v2/standalone';
 
 /** An action that does nothing (the server, or no element). */
 const NOOP = { update() {}, destroy() {} };

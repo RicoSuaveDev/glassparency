@@ -17,4 +17,4 @@ export {
   configure as configureGlass,
   addPresets as addGlassPresets,
   toast as glassToast,
-} from '../../standalone';
+} from '../../v2/standalone';

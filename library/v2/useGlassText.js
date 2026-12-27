@@ -11,16 +11,16 @@
  * actually behind it — WCAG contrast, with hysteresis so it doesn't flicker,
  * faded in over 350 ms, written to the element's --glass-text. Its renderer
  * read the colour back from the very buffer the glass refracted, at most once
- * a second, never while scrolling (and SCROLL_QUIET_MS after).
+ * a second, never while scrolling (and SCROLL_QUIET_MS after). 2.0 samples
+ * on the next frame after anything changes, scrolling included.
  *
  * Here the same choice, made by 1.5.3's own code (legacy/autoText.js
  * applyAutoText: contrast, hysteresis, fade — unchanged), from the same
  * picture the 2.0 glass refracts: engine/pagePicture.js drawUnder = the
- * backdrop pass + 1.5.3's page snapshot, read under the middle of the
+ * backdrop pass + what the capture engine captures there, read under the middle of the
  * element (inner 60 % x 60 %, as 1.5.3's averageUnder), over the page's own
- * background colour. Same schedule as 1.5.3's sampler: at most once per
- * INTERVAL_MS, not while scrolling, a trailing sample after; again when a new
- * picture is taken, the backdrop changes, or the window resizes.
+ * background colour. Sampled on the next frame after a scroll, a new
+ * capture, a backdrop change or a resize (no interval, no wait).
  *
  * `light` / `dark` = the control's own Apple inks for a dark / a light
  * backdrop (its dark-theme and light-theme text colours), so over a backdrop
@@ -32,17 +32,13 @@
 import { useEffect, useRef } from 'react';
 import { applyAutoText, dropAutoText, toRgb } from './legacy/autoText';
 
-const INTERVAL_MS = 1000; // (1.5.3 autoText.js INTERVAL_MS)
-const SCROLL_QUIET_MS = 200; // (1.5.3 autoText.js SCROLL_QUIET_MS)
 const SAMPLE_W = 24; // px the inner box is read at (an average: small is enough)
 const SAMPLE_H = 12;
 
 /** el → { p, light, dark } */
 const els = new Map();
 let pp = null; // engine/pagePicture.js, once loaded
-let lastAt = 0;
-let lastScrollAt = 0;
-let timer = 0;
+let timer = 0; // (the requestAnimationFrame of the next sample)
 let started = false;
 let canvas = null;
 let ctx = null;
@@ -52,10 +48,7 @@ function start() {
   started = true;
   addEventListener(
     'scroll',
-    () => {
-      lastScrollAt = performance.now();
-      schedule();
-    },
+    () => schedule(),
     { capture: true, passive: true }
   );
   addEventListener('resize', () => schedule(), { passive: true });
@@ -67,17 +60,13 @@ function start() {
   });
 }
 
-/** One sample of every element, as soon as 1.5.3's rules allow. */
+/** One sample of every element, on the next frame. */
 function schedule() {
   if (timer) return;
-  const now = performance.now();
-  const wait = Math.max(0, lastAt + INTERVAL_MS - now, lastScrollAt + SCROLL_QUIET_MS - now);
-  timer = setTimeout(() => {
+  timer = requestAnimationFrame(() => {
     timer = 0;
-    // scrolled again meanwhile: wait for it to settle
-    if (performance.now() - lastScrollAt < SCROLL_QUIET_MS) return schedule();
-    requestAnimationFrame(sampleAll);
-  }, wait + 5);
+    sampleAll();
+  });
 }
 
 /** The page's own colour under everything (1.5.3's base canvas painted it). */
@@ -90,7 +79,6 @@ function pageColour() {
 }
 
 function sampleAll() {
-  lastAt = performance.now();
   if (!pp || !els.size) return;
   if (!canvas) {
     canvas = document.createElement('canvas');
@@ -103,10 +91,6 @@ function sampleAll() {
     if (!el.isConnected) continue;
     const r = el.getBoundingClientRect();
     if (r.width < 1 || r.height < 1 || r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) continue;
-    // keep this control's area in the page picture (a new picture only if
-    // the current one misses it: then onPicture samples again). Without it,
-    // a page where no glass is drawing had no picture to read (2026-12-23).
-    pp.reserveArea?.(e.key, r);
     // the inner 60 % x 60 % (where the text is: 1.5.3 averageUnder)
     const iw = r.width * 0.6;
     const ih = r.height * 0.6;
@@ -147,10 +131,8 @@ export function useGlassText(ref, opts, deps = []) {
     els.set(el, { key, p: { textLight: o.light, textDark: o.dark, ...(tint ? { tint: { from: tint }, tintOpacity: o.tintOpacity ?? 0 } : {}) } });
     start();
     // a new pair of inks: choose again now, not on the next picture
-    lastAt = 0;
     schedule();
     return () => {
-      pp?.releaseArea?.(key);
       els.delete(el);
       dropAutoText(el);
       el.style.removeProperty('--glass-text');

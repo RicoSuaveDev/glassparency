@@ -109,7 +109,7 @@
  *   addPresets(config) → remove()   extra groups under configure() (kept by it)
  *   getConfig()                the config in use
  *   requestRender()            redraw now (after moving elements yourself)
- *   reserveSnapshotArea(key, rect | null)
+ *   reserveSnapshotArea(key, rect | null)   kept for callers; does nothing
  *   status() / onStatus(fn)    'loading' | 'on' | 'fallback' (+ reason)
  *   quality() / onQuality(fn)  { level: 'high' | 'medium' | 'low', auto, fps }
  *   power() / onPower(fn)      { enabled, hidden, reducedMotion, lowBattery } (power.js)
@@ -132,7 +132,6 @@ import { getGlassPower, subscribeGlassPower } from './legacy/power';
 import { loseGlassContext } from './legacy/devtools';
 import { addGlassPresets, applyGlassLook, configureGlass, getGlassConfig, getGlassLook, LOOK_NAMES } from './config';
 import { getStatus, requestRender as requestGlassRender, subscribeStatus } from './legacy/registry';
-import { reserveSnapshotArea as reserveArea } from './legacy/snapshot';
 import { createSlider, createSwitch } from './legacy/controls';
 import { createCheckbox, createProgress, createRadio, createSidebar, createTabBar, createTextField } from './legacy/widgets';
 import { createSquish } from './legacy/squish';
@@ -307,7 +306,7 @@ export const LOOKS = LOOK_NAMES;
 export const addPresets = (config) => addGlassPresets(config);
 export const getConfig = () => getGlassConfig();
 export const requestRender = () => requestGlassRender();
-export const reserveSnapshotArea = (key, rect) => reserveArea(key, rect);
+export const reserveSnapshotArea = () => {}; // (kept for callers: nothing to reserve, see legacy/index.js)
 export const status = () => getStatus();
 export { GLASS_VERSION as version } from './legacy/index.js';
 export const onStatus = (fn) => subscribeStatus(fn);

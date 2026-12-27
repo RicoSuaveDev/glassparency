@@ -54,14 +54,14 @@ What's missing is what would make it automatic and fast:
 | **A** | **Source-aware backdrops** (section 2): automatic detection, shared GPU textures per source, region HTML captures | ✅ | ✅ live (same-origin or CORS) | Medium–large, built on existing code | **Recommended core** |
 | B | Per-browser live fast paths: Chromium `backdrop-filter: url()` / HTML-in-Canvas, Firefox `-moz-element` | ❌ | ✅ live, including iframes (Chromium) | Medium; three code paths | Add later, per browser, where it measures faster than A |
 | C | Element Capture "renderer hijack" | ❌ | ✅ everything | Small | **Dev tool only**: a pixel-exact reference to test A against, and an opt-in kiosk/demo mode |
-| D | Whole-page snapDOM (today) | ✅ | only with `data-glass-backdrop` | — | What A replaces |
+| D | Whole-page picture (removed) | ✅ | only with `data-glass-backdrop` | — | Replaced by A |
 
 ## 4. Proposed experiments (each one measured with bench.html)
 
 1. **E1: video scenario in the bench.** Add a `<video>` fed by `canvas.captureStream()`, so the clip is generated locally, needs no CORS and is the same on every device. This gives the baseline of today's `data-glass-backdrop` path.
 2. **E2: shared video source.** One video texture updated per `requestVideoFrameCallback`, sampled by all glasses, in place of a per-glass 2D-canvas repaint. Target: video cost that doesn't grow with the number of glasses.
 3. **E3: automatic source detection.** Classify what's under each glass and turn video, image and canvas into sources without the attribute.
-4. **E4: region HTML captures.** `drawDom` per glass region (cached) against snapDOM's whole-area picture: time, fidelity and memory.
+4. **E4: region HTML captures.** `drawDom` per glass region (cached) against the old whole-area page picture: time, fidelity and memory.
 5. **E5: Element Capture reference** (Chrome): a dev page that compares our backdrop with the real painted pixels (pixel diff), so fidelity is measured, not eyeballed.
 6. **E6: Firefox `-moz-element` probe.** Find out whether it's fast enough to be Firefox's live path.
 
@@ -89,7 +89,7 @@ Built: `library/v2/capture/` (standalone; see its README), the test lab `capture
 
 **Speed: bench.html, 12 glasses, engine ms per frame (avg / p95).** M5 Mac; Chrome headless at 60 Hz, Firefox headless at 72 Hz.
 
-| scenario | Chrome snapDOM | Chrome walker | Firefox snapDOM | Firefox walker |
+| scenario | Chrome page picture | Chrome walker | Firefox page picture | Firefox walker |
 |---|---|---|---|---|
 | churn (DOM changes under glass) | 3.90 / 21.0 (8 pictures × 15 ms) | **0.97 / 1.2** | 8.58 / 38 (8 × 23 ms) | **0.88 / 2.0** |
 | scroll | **0.74 / 1.0** | 1.46 / 16.7 | **21.8 / 26** | 27.5 / 39 |
@@ -137,11 +137,11 @@ Chrome's and Safari's `drawImage` from a WebGL canvas is already a GPU blit, and
 
 ## 7. The capture engine is the default backdrop (December 27, 2026)
 
-`setGlassCaptureEngine` now defaults to `'walker'`; `'snapshot'` (snapDOM) is opt-in, and a capture-engine error switches the page to it by itself, with one warning. With the walker, snapDOM is never loaded and page pictures are never started. The auto text colour (`drawUnder`) samples through the engine, including the rendered glass, as 2.0's picture did, so labels keep their colours. `onPicture` fires when a region is walked again, and `invalidate()` re-walks. The demo site and bench take `?capture=snapshot` for comparison.
+The capture engine became the default backdrop (later the only one: the page-picture path, `setGlassCaptureEngine` and `?capture=snapshot` were removed on December 27, 2026). The auto text colour (`drawUnder`) samples through the engine, including the rendered glass, as 2.0's picture did, so labels keep their colours. `onPicture` fires when a region is walked again, and `invalidate()` re-walks.
 
 Checked: the demo home page, controls, Playground menu and alert (Chrome, iOS Safari), lab 26/26, and the package build with its smoke tests. Bench in Chrome (in-app browser, 12 glasses, engine ms/frame avg / p95):
 
-| scenario | capture engine | snapDOM |
+| scenario | capture engine | page picture (removed) |
 |---|---|---|
 | scroll | 2.06 / 8.5 | 1.66 / 2.9 |
 | move | 3.58 / 5.8 | 2.76 / 3.3, plus 3 pictures × 30 ms on the main thread |

@@ -10,7 +10,7 @@ A web page can't reach the compositor's backdrop, except through `backdrop-filte
 
 | # | Step | Where | Cost driver |
 |---|---|---|---|
-| A | **Page picture**: snapDOM clones the DOM, serialises it to SVG `foreignObject`, decodes it and draws it into a canvas | `snapshot.js` → `snapdom.toCanvas` | Main-thread work of tens to hundreds of ms on big pages. It runs again after DOM changes, resizes and theme changes |
+| A | **Page picture** (removed: replaced by our own capture engine, `library/v2/capture/`): the DOM was cloned, serialised to SVG `foreignObject`, decoded and drawn into a canvas | `snapshot.js` (deleted) | Main-thread work of tens to hundreds of ms on big pages. It runs again after DOM changes, resizes and theme changes |
 | B | **Per glass, per drawn frame: 2D compose of "what's behind me"** (`drawBehind` into a 2D `back` canvas) | `attachGlass.js:363`, `pagePicture.js` | CPU or 2D-canvas copy of a region of the picture, plus the backdrop pass |
 | C | **Per glass, per frame: upload that canvas** (`texSubImage2D`) **and `generateMipmap`** | `engine.ts:3559-3573` (`upload`) | Canvas→texture upload. A WebKit report measured about 36 ms for a 2048² `texSubImage2D` on an iPad. Mip generation adds about 33% more bandwidth |
 | D | **Shared GL canvas → each element's own 2D canvas** (`v.ctx.drawImage(glCanvas, …)`) | `engine.ts:3640-3666` | WebGL→2D copy. Firefox does this through a **CPU readback** (open bug 1163426). Safari's path has also been reported slow |
@@ -45,10 +45,10 @@ A canvas positioned by JS lags the compositor's scroll by one frame, which shows
 ### Tier 2: Make the page picture cheap and rare
 
 **4. Use native HTML-in-Canvas on Chromium (Chrome and Edge 157+, shipped November 3, 2026).**
-`<canvas content="drawable">` with `drawable` children, then `texElementSubImage2D()` or `drawElementImageToTexture()` (WebGPU), lets the browser rasterise live DOM straight into a GPU texture. That replaces snapDOM on Chromium, which covers most desktop and Android users. It's live, and it renders text, shadows, `::before`/`::after` and conic gradients properly. It also makes the 1.5.3-era `backdrop-filter: url(#svg)` "live" path (`live.js`) unnecessary for new work. Firefox and Safari don't have it yet, so feature-detect it and keep snapDOM as the fallback.
+`<canvas content="drawable">` with `drawable` children, then `texElementSubImage2D()` or `drawElementImageToTexture()` (WebGPU), lets the browser rasterise live DOM straight into a GPU texture. That replaces the page picture on Chromium, which covers most desktop and Android users. It's live, and it renders text, shadows, `::before`/`::after` and conic gradients properly. It also makes the 1.5.3-era `backdrop-filter: url(#svg)` "live" path (`live.js`) unnecessary for new work. Firefox and Safari don't have it yet, so feature-detect it and keep our capture engine as the fallback.
 - Constraint: the content has to live inside the canvas subtree, so this works best for glass the library owns (sheets, menus, its own scroll views). For arbitrary host pages it can replace capture only where the page opts in. Prototype before committing to it.
 
-**5. Make snapDOM captures smaller and move work off the main thread.**
+**5. Make page captures smaller and move work off the main thread.** (Done differently: our capture engine captures only what is behind each glass.)
 - **Dirty-rect captures**: let the MutationObserver record *which* subtree changed and capture only the union rect of that subtree's intersection with the glass areas. Patch it into the GPU texture with `texSubImage2D`. The engine already supports partial uploads (`part`).
 - Decode with `createImageBitmap(blob)`, which decodes off-thread in all three engines, instead of `<img>` decode plus `drawImage`. Upload the ImageBitmap directly.
 - Snapshot at **0.5–1× DPR**. The glass shows it refracted and mostly blurred. Only the sharp centre of a clear lens needs full resolution, and the rim never does. Nothing past 1× is needed on phones; 2.0.1 already does this.
@@ -89,7 +89,7 @@ WebGPU now ships in Chrome and Edge, Safari 26 (iOS, iPadOS, macOS Tahoe, vision
 
 1. **2.1.x**: Step 0 HUD and benchmark page. Tier 1 #1 (picture uploaded once, sampled with offsets). Time-based springs. `failIfMajorPerformanceCaveat`.
 2. **2.2**: Tier 1 #2 (bitmaprenderer handoff, contexts for hot glass, opt-in overlay mode). Tier 3 #6 and #7.
-3. **2.3**: HTML-in-Canvas path on Chromium. Dirty-rect captures for snapDOM.
+3. **2.3**: HTML-in-Canvas path on Chromium. Dirty-rect captures (done: the capture engine re-walks only the regions a change touches).
 4. **3.0**: WebGPU backend.
 
 The goal "as fast as Apple's" is realistic for the *frame loop*, where only the shader remains, but not for *capture*. Apple never photographs the page. We have to, except where HTML-in-Canvas exists. The target, then, is **zero per-frame copies** and **rare, small, off-thread captures**.
@@ -105,4 +105,4 @@ The goal "as fast as Apple's" is realistic for the *frame loop*, where only the 
 - [Arm SIGGRAPH 2015 dual filter notes](https://community.arm.com:443/cfs-file/__key/communityserver-blogs-components-weblogfiles/00-00-00-20-66/siggraph2015_2D00_mmg_2D00_marius_2D00_notes.pdf) · [Dual Kawase explained](https://blog.frost.kiwi/dual-kawase/) · [Intel: fast GPU blur algorithms](https://intel.com/content/www/us/en/developer/articles/technical/an-investigation-of-fast-real-time-gpu-based-image-blur-algorithms.html) · [2026 mobile bloom study](https://etasr.com/index.php/ETASR/article/download/19101/6940)
 - [WebGPU implementation status](https://github.com/gpuweb/gpuweb/wiki/Implementation-Status) · [web.dev: WebGPU in major browsers](https://web.dev/blog/webgpu-supported-major-browsers)
 - [Chromium: Intent to Remove SwiftShader fallback](https://groups.google.com/a/chromium.org/g/blink-dev/c/yhFguWS_3pM) · [Firefox bug 1678652](https://bugzilla.mozilla.org/show_bug.cgi?id=1678652)
-- [MDN: Compute Pressure API](https://developer.mozilla.org/docs/Web/API/Compute_Pressure_API) · [snapDOM benchmarks](https://raw.githubusercontent.com/zumerlab/snapdom/HEAD/BENCHMARKS.md)
+- [MDN: Compute Pressure API](https://developer.mozilla.org/docs/Web/API/Compute_Pressure_API)

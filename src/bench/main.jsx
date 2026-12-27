@@ -25,7 +25,7 @@
  */
 import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { GLASS_VERSION, GlassProvider, GlassSwitch, glassEffectLens, setGlassCaptureEngine, setGlassGradeMode, setGlassLiveMode, setGlassPresentMode, useGlassHost } from 'glassparency';
+import { GLASS_VERSION, GlassProvider, GlassSwitch, glassEffectLens, setGlassGradeMode, setGlassLiveMode, setGlassPresentMode, useGlassHost } from 'glassparency';
 import { glassPerf } from 'glassparency/devtools';
 
 const PARAMS = new URLSearchParams(location.search);
@@ -33,9 +33,7 @@ const N = Math.max(1, Math.min(120, Number(PARAMS.get('n')) || 12));
 const MS = Math.max(1000, Number(PARAMS.get('ms')) || 5000);
 const AUTO = PARAMS.get('auto') === '1';
 const CSS_ONLY = PARAMS.get('css') === '1';
-// ?capture=snapshot: 2.0's snapDOM page picture instead of the capture engine (the default since 2.1)
-const CAPTURE = PARAMS.get('capture') === 'snapshot' ? 'snapshot' : 'walker';
-if (CAPTURE === 'snapshot') setGlassCaptureEngine('snapshot');
+const CAPTURE = 'walker'; // (the capture engine: the only backdrop)
 // ?grade=cpu: material grades on the CPU (2.0's way) instead of the glass shader
 const GRADE = PARAMS.get('grade') === 'cpu' ? 'cpu' : 'gpu';
 if (GRADE === 'cpu') setGlassGradeMode('cpu');
@@ -237,7 +235,7 @@ const save = (v) => {
   }
 };
 /** Runs are compared only with runs of the same size and renderer. */
-const keyOf = () => `n${N}${CSS_ONLY ? '-css' : ''}${CAPTURE === 'snapshot' ? '-snapshot' : ''}${GRADE === 'cpu' ? '-cpugrade' : ''}${LIVE === 'cpu' ? '-cpulive' : ''}${PRESENT !== 'auto' ? `-${PRESENT}` : ''}`;
+const keyOf = () => `n${N}${CSS_ONLY ? '-css' : ''}${GRADE === 'cpu' ? '-cpugrade' : ''}${LIVE === 'cpu' ? '-cpulive' : ''}${PRESENT !== 'auto' ? `-${PRESENT}` : ''}`;
 
 // --- The page ---------------------------------------------------------------------------------
 function Bench() {
@@ -329,8 +327,13 @@ function Bench() {
       glassPerf.reset();
       meter.reset();
       const t0 = performance.now();
+      const c0 = window.__glassCapture?.stats;
+      if (c0) c0.why = { ...c0.why };
       await sleep(MS);
       const r = resultOf(name, glassPerf.summary(t0), meter.since(t0));
+      // the capture engine's own work in this scenario (walks, paints, pixels painted)
+      const c1 = window.__glassCapture?.stats;
+      if (c0 && c1) r.capture = { scans: c1.scans - c0.scans, regions: c1.regionsWalked - c0.regionsWalked, walkMs: r1(c1.walkMs - c0.walkMs), paintMs: r1(c1.paintMs - c0.paintMs), paintMP: r1((c1.paintPx - c0.paintPx) / 1e6), flushMaxMs: r1(c1.flushMaxMs), why: Object.fromEntries(Object.entries(c1.why).map(([k, v]) => [k, v - (c0.why[k] || 0)])) };
       stop();
       out.push(r);
       setResults({ env: envOf(), runs: [...out] });
@@ -439,7 +442,7 @@ function Panel({ running, results, prior, collapsed, setCollapsed, hud, toggleHu
   return (
     <div className={`bench-panel${collapsed ? ' collapsed' : ''}`} data-glass-ignore="">
       <div>
-        <b>Glassparency bench</b> <span className="muted">v{GLASS_VERSION} · n={N} · {MS} ms{CSS_ONLY ? ' · css' : ''}{CAPTURE === 'snapshot' ? ' · snapshot' : ''}</span>{' '}
+        <b>Glassparency bench</b> <span className="muted">v{GLASS_VERSION} · n={N} · {MS} ms{CSS_ONLY ? ' · css' : ''}</span>{' '}
         <button onClick={() => setCollapsed(!collapsed)}>{collapsed ? 'show' : 'hide'}</button>
       </div>
       <div className="bench-body">

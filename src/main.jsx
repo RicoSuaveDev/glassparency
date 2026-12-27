@@ -18,11 +18,92 @@
  */
 import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { GLASS_VERSION, GlassButton, GlassEffect, GlassProvider, requestGlassRender, reserveSnapshotArea, setGlassCaptureEngine, useGlass } from 'glassparency';
-// ?capture=snapshot: 2.0's snapDOM page picture instead of the capture engine (to compare)
-if (typeof window !== 'undefined' && new URLSearchParams(location.search).get('capture') === 'snapshot') setGlassCaptureEngine('snapshot');
+import { GLASS_VERSION, GlassButton, GlassEffect, GlassProvider, requestGlassRender, useGlass } from 'glassparency';
 // ?perf=1: the frame-phase HUD (glassPerf), top right — for checking frame rates on a phone
 if (typeof window !== 'undefined' && new URLSearchParams(location.search).get('perf') === '1') import('glassparency/devtools').then((m) => m.glassPerf.showHud());
+// ?bands=0 / ?bands=1: the capture engine's page bands off / on (default: on touch devices only)
+if (typeof window !== 'undefined' && /^[01]$/.test(new URLSearchParams(location.search).get('bands') || '')) window.__glassBands = new URLSearchParams(location.search).get('bands') === '1';
+// ?double=0 / ?double=1: double-buffered texture uploads off / on (default: on touch devices)
+if (typeof window !== 'undefined' && /^[01]$/.test(new URLSearchParams(location.search).get('double') || '')) window.__glassDouble = new URLSearchParams(location.search).get('double') === '1';
+// ?cpu=0 / ?cpu=1: the backdrop and band canvases in CPU memory off / on (default: on touch devices)
+if (typeof window !== 'undefined' && /^[01]$/.test(new URLSearchParams(location.search).get('cpu') || '')) window.__glassCpuCanvas = new URLSearchParams(location.search).get('cpu') === '1';
+// ?scale=2: capture at 2x on touch devices (default 1x), to compare
+if (typeof window !== 'undefined' && new URLSearchParams(location.search).get('scale')) window.__glassScale = Number(new URLSearchParams(location.search).get('scale')) || 1;
+// ?autoscroll=1: scroll the page down and back for 6 s (1.2 px/ms) and log what it cost; with
+// ?report=1 the result goes to the dev server (node_modules/.capture-reports), for phones and the simulator
+// ?autoscroll=touch: no scrolling of its own, it only records the 6 s (scroll by hand / with real gestures)
+const AUTOSCROLL = typeof window !== 'undefined' ? new URLSearchParams(location.search).get('autoscroll') : null;
+if (AUTOSCROLL === '1' || AUTOSCROLL === 'touch') {
+  import('glassparency/devtools').then(async ({ glassPerf }) => {
+    await new Promise((r) => setTimeout(r, AUTOSCROLL === 'touch' ? 2500 : 3000));
+    // touch: from the first scroll of the gesture
+    if (AUTOSCROLL === 'touch') await new Promise((r) => addEventListener('scroll', r, { once: true, passive: true }));
+    console.info('[autoscroll] recording 6 s');
+    glassPerf.start();
+    const c0 = { ...window.__glassCapture?.stats };
+    const intervals = [];
+    const stamps = [];
+    const capMs = []; // the capture engine's walk + paint ms between frames
+    let capLast = 0;
+    const capNow = () => {
+      const st = window.__glassCapture?.stats;
+      return st ? st.walkMs + st.paintMs : 0;
+    };
+    const t0 = performance.now();
+    await new Promise((done) => {
+      let last = 0;
+      let dir = 1;
+      const step = (now) => {
+        const cn = capNow();
+        if (last) {
+          intervals.push(now - last);
+          stamps.push(now);
+          capMs.push(cn - capLast);
+        }
+        capLast = cn;
+        const dt = last ? Math.min(50, now - last) : 16;
+        last = now;
+        const max = document.documentElement.scrollHeight - innerHeight;
+        let y = scrollY + dir * 1.2 * dt;
+        if (y >= max) [y, dir] = [max, -1];
+        if (y <= 0) [y, dir] = [0, 1];
+        if (AUTOSCROLL === '1') window.scrollTo(0, y);
+        if (now - t0 < 6000) requestAnimationFrame(step);
+        else done();
+      };
+      requestAnimationFrame(step);
+    });
+    const s = glassPerf.summary(t0);
+    const c1 = window.__glassCapture?.stats || {};
+    const sorted = [...intervals].sort((a, b) => a - b);
+    const q = (p) => Math.round(sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] * 10) / 10;
+    const out = {
+      ua: `showcase-${AUTOSCROLL === 'touch' ? 'touch' : 'auto'}-bands${window.__glassBands ?? 'auto'}-x${window.__glassScale ?? 1}-dbl${window.__glassDouble ?? 'auto'}-cpu${window.__glassCpuCanvas ?? 'auto'}-${navigator.userAgent}`,
+      fps: Math.round((1000 * intervals.length) / intervals.reduce((a, b) => a + b, 0) * 10) / 10,
+      frameP50: q(0.5),
+      frameP95: q(0.95),
+      frameMax: Math.round(Math.max(...intervals)),
+      engineFrameAvg: Math.round(s.phases.frame.avg * 100) / 100,
+      uploadAvg: Math.round(s.phases.upload.avg * 100) / 100,
+      paintAvg: Math.round(s.phases.paint.avg * 100) / 100,
+      uploadMB: Math.round((s.texels * 4) / 1e5) / 10,
+      capture: { scans: c1.scans - c0.scans, walkMs: Math.round(c1.walkMs - c0.walkMs), paintMs: Math.round(c1.paintMs - c0.paintMs), paintMP: Math.round((c1.paintPx - c0.paintPx) / 1e5) / 10, why: c1.why },
+      // the slowest frames, with what the engine did in them
+      worst: intervals
+        .map((ms, i) => ({ ms, at: stamps[i], cap: Math.round(capMs[i] * 10) / 10 }))
+        .sort((a, b) => b.ms - a.ms)
+        .slice(0, 8)
+        .map(({ ms, at, cap }) => {
+          const fs = (glassPerf.data?.frames || []).filter((f) => f.at > at - ms && f.at <= at);
+          const sum = (k) => Math.round(fs.reduce((a, f) => a + f[k], 0) * 10) / 10;
+          return { ms: Math.round(ms), capture: cap, engine: sum('frame'), paint: sum('paint'), upload: sum('upload'), uploads: sum('uploads'), MP: Math.round(sum('texels') / 1e4) / 100, draw: sum('draw'), copy: sum('copy') };
+        }),
+      bands: [...(window.__glassCapture?.regions || [])].map((r) => `${r.banded ? 'B' : '-'}${r.bands?.size ?? 0}`).join(' '),
+    };
+    console.info('[autoscroll]', out);
+    if (new URLSearchParams(location.search).get('report') === '1') fetch('/__report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(out) }).catch(() => {});
+  });
+}
 // The control sizes and styles the docs pages and the home tiles share.
 import './lab/lab.css';
 // "The controls" — the home page's short tour of the common controls.
@@ -59,7 +140,6 @@ function makeConfig(quality) {
       root: '#root',
       background: 'auto',
       quality,
-      snapshot: { scale: 2 }, // (crisp page pictures on Retina screens)
       anchor: 'page', // (all devices — see the note above makeConfig)
       ...(TOUCH && FORCED !== 'viewport' ? { mobileQuery: null } : {}),
       ...(FORCED === 'viewport' ? { mobileQuery: null, anchor: 'viewport' } : {}),
@@ -104,12 +184,6 @@ function Lens({ heroRef }) {
   }, [heroRef]);
   const down = (e) => {
     e.currentTarget.setPointerCapture(e.pointerId);
-    // The lens is WebGL glass refracting a PICTURE of the page, and pictures
-    // only cover the area around the glass. While it is dragged, make them
-    // cover the whole hero, so wherever it goes there is page to bend (it
-    // showed an empty pale disc until the next picture came in).
-    const h = heroRef.current?.getBoundingClientRect();
-    if (h) reserveSnapshotArea('heroLens', { left: h.left, top: h.top, right: h.right, bottom: h.bottom });
     drag.current = { sx: e.clientX, sy: e.clientY, x: pos.x, y: pos.y };
   };
   const move = (e) => {
@@ -128,7 +202,6 @@ function Lens({ heroRef }) {
   };
   const up = () => {
     drag.current = null;
-    reserveSnapshotArea('heroLens', null);
   };
   if (!pos) return null;
   return (

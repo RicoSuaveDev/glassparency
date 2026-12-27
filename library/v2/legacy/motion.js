@@ -47,9 +47,9 @@
  *    (or options.group), with the look blended from `from`'s resolved glass,
  *    so the film starts on `from`'s look and lands exactly on `to`'s. Both
  *    elements' own glass is suspended (registry `suspended`) while it plays.
- *    Morph glass refracts a picture of the page: the film's area is reserved
- *    for it (reserveSnapshotArea). Call glassMorph.warm(from, to) on hover /
- *    focus to have that picture ready before the click.
+ *    Morph glass refracts what the capture engine captures behind it, on the
+ *    frame it is drawn: nothing to wait for. (glassMorph.warm is kept for
+ *    callers; it has nothing left to do.)
  *    Where the WebGL glass isn't running (phones' CSS layout, no WebGL,
  *    Reduce transparency) or with Reduce motion: no morph — `to` grows out of
  *    `from` with a plain CSS transform + fade instead, so it still works.
@@ -61,7 +61,6 @@
 import { requestRender, getEntry, update } from './registry';
 import { canvasBox } from './pageCanvas';
 import { resolveGlass } from './config';
-import { reserveSnapshotArea, snapshot, subscribeSnapshot } from './snapshot';
 import { attachGlass, getGlassProps, mergeGlassProps, restoreGlassProps } from './useGlass';
 
 // (The OS "Reduce motion" setting, or a low unplugged battery — power.js.)
@@ -202,7 +201,6 @@ const OPEN_MS = 780; // the whole film, forwards
 const CLOSE_MS = 620; // backwards (after the content has faded)
 const FADE_MS = 180; // `to`'s content fading in / out
 const FROM_FADE_MS = 120; // `from`'s content fading out as the film takes it over
-const PICTURE_WAIT_MS = 300; // longest wait for a page picture before the film starts anyway
 /** The look the film blends from `from`'s glass to `to`'s (numbers in both). */
 const LOOK_KEYS = [
   'tintOpacity', 'blur', 'thickness', 'bevel', 'ior', 'saturation', 'brightness', 'chromaticAberration',
@@ -338,59 +336,6 @@ function showFrom(from, animate) {
   fromFades.get(from)?.cancel();
   fromFades.delete(from);
   if (animate) from.animate?.([{ opacity: 0 }, { opacity: 1 }], { duration: FADE_MS, easing: 'ease-out' });
-}
-
-/** Does the current page picture cover `r` (window px, now)? */
-function pictureCovers(r) {
-  if (!snapshot.canvas) return false;
-  // The picture's window position now (it was taken at another scroll).
-  const x = snapshot.x - (window.scrollX - snapshot.scrollX);
-  const y = snapshot.y - (window.scrollY - snapshot.scrollY);
-  return x <= r.left && y <= r.top && x + snapshot.w >= r.right && y + snapshot.h >= r.bottom;
-}
-/**
- * Run `go` once the page picture covers `r`, or after PICTURE_WAIT_MS anyway.
- * The film starts full-size on `from`: without a picture its first frames
- * would be drawn as flat white glass. Returns a cancel function.
- */
-function whenPictured(r, go) {
-  if (pictureCovers(r)) {
-    go();
-    return () => {};
-  }
-  let off = null;
-  let t = 0;
-  const stop = () => {
-    off?.();
-    clearTimeout(t);
-  };
-  const run = () => {
-    stop();
-    go();
-  };
-  off = subscribeSnapshot(() => pictureCovers(r) && run());
-  t = setTimeout(run, PICTURE_WAIT_MS);
-  return stop;
-}
-/** `from`'s and `to`'s boxes together, cut to the window (the picture never reaches past it). */
-function filmBoxes(F, T) {
-  return {
-    left: Math.max(0, Math.min(F.left, T.left)),
-    top: Math.max(0, Math.min(F.top, T.top)),
-    right: Math.min(window.innerWidth, Math.max(F.left + F.width, T.left + T.width)),
-    bottom: Math.min(window.innerHeight, Math.max(F.top + F.height, T.top + T.height)),
-  };
-}
-
-/** The area a film covers (window px), for the page picture. */
-function filmArea(F, T) {
-  const pad = Math.max(24, Math.min(F.width, F.height)); // the body's overshoot
-  return {
-    left: Math.min(F.left - pad, T.left),
-    top: Math.min(F.top - pad, T.top),
-    right: Math.max(F.left + F.width + pad, T.left + T.width),
-    bottom: Math.max(F.top + F.height + pad, T.top + T.height),
-  };
 }
 
 /** Show `to` (it may be hidden with the `hidden` attribute). */
@@ -539,10 +484,6 @@ function runMorph(from, to, opts, forwards, resumeAt) {
   const fromEntry = from.dataset.glassId ? getEntry(Number(from.dataset.glassId)) : null;
   const fromLook = fromEntry ? resolveGlass(fromEntry.group, fromEntry.props) : toLook;
 
-  // The page picture the morph glass refracts.
-  reserveSnapshotArea(key, filmArea(F, T));
-  cleanups.push(() => reserveSnapshotArea(key, null));
-
   // `to` stays hidden (and its own slab undrawn) until the film lands on it.
   // (Closing: it stays as it is until the film takes it over.)
   if (forwards || resumeAt != null) {
@@ -642,8 +583,6 @@ function runMorph(from, to, opts, forwards, resumeAt) {
     }
   };
 
-  // Start once the page picture is there (`from` and `to` stay as they are
-  // until then — at most PICTURE_WAIT_MS).
   const begin = () => {
     if (resumeAt != null) {
       // Continuing a reversed film: straight on from that frame, for the share
@@ -680,37 +619,17 @@ function runMorph(from, to, opts, forwards, resumeAt) {
       );
     }
   };
-  cleanups.push(whenPictured(filmBoxes(F, T), begin));
+  begin();
   return handle;
 }
 
 /**
- * Reserve the page picture a glassMorph(from, to) will need, BEFORE it runs
- * (e.g. on the button's pointerenter / focus) — so the film's first frames
- * refract the page instead of waiting ~40 ms for the picture.
- * @returns {() => void} release it again (if the morph never happens)
+ * Kept for callers (on a button's pointerenter / focus). The capture engine
+ * captures behind the morph glass on the frame it is drawn, so there is
+ * nothing to get ready. Returns its release, which does nothing either.
  */
-glassMorph.warm = function warm(from, to) {
-  if (!from || !to || !glassOn()) return () => {};
-  const wasHidden = to.hidden;
-  if (wasHidden) {
-    // Measure it where it will be, without showing it.
-    to.style.visibility = 'hidden';
-    to.hidden = false;
-  }
-  const area = filmArea(boxOf(from), boxOf(to));
-  if (wasHidden) {
-    to.hidden = true;
-    to.style.removeProperty('visibility');
-  }
-  const key = `glassMorph-warm-${++morphCount}`;
-  reserveSnapshotArea(key, area);
-  // Released by itself after a while (a hover that never became a click).
-  const t = setTimeout(() => reserveSnapshotArea(key, null), 4000);
-  return () => {
-    clearTimeout(t);
-    reserveSnapshotArea(key, null);
-  };
+glassMorph.warm = function warm() {
+  return () => {};
 };
 
 /** Is the element's glass drawn by the browser on the element itself (live.js), not on a canvas? */
