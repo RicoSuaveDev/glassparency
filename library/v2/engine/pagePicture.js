@@ -228,6 +228,8 @@ export function drawBehind(ctx, box, grade = null, opts = {}) {
   // 1. the background pass (1.5.3 drew it under everything, every frame)
   const bk = drawBackdrop(ctx, box, grade);
   if (opts.picture === false) return bk === null ? null : `bk:${bk}`;
+  // EXPERIMENTAL (2.1, branch experimental): the selective capture engine instead of the page picture
+  if (captureEngine === 'walker') return drawBehindWalker(ctx, box, grade, opts, bk);
   // opts.area = the glass's on-screen rect {left, top, right, bottom} (a
   // DOMRect). Checked: a NaN here goes straight into 1.5.3's capture rect.
   const a = opts.area;
@@ -269,6 +271,72 @@ export function drawBehind(ctx, box, grade = null, opts = {}) {
     ctx.restore();
   } else ctx.drawImage(src, dx, dy, s.w, s.h);
   return `${grade ? grade.name : ''}:${s.version}:${Math.round(dx * 4)}:${Math.round(dy * 4)}:${bk ?? ''}`;
+}
+
+// --- EXPERIMENTAL: the selective capture engine (../capture/) ----------------------------------
+// setGlassCaptureEngine('walker'): each glass captures only what is behind it, with the DOM walker
+// (one walk for every glass that needs one, region layers cached, <video> / <canvas> drawn live
+// every frame, no whole-page snapDOM picture). 'snapshot' (default) = the page picture as before.
+let captureEngine = 'snapshot';
+let walkerCapture = null;
+const walkerRegions = new WeakMap(); // glass element -> its capture region
+let walkerModule = null;
+
+export function setGlassCaptureEngine(kind) {
+  captureEngine = kind === 'walker' ? 'walker' : 'snapshot';
+  if (captureEngine === 'walker' && !walkerModule) {
+    import('../capture/index.js').then((m) => {
+      walkerModule = m;
+      backdropChanged();
+    });
+  }
+  if (captureEngine !== 'walker' && walkerCapture) {
+    walkerCapture.destroy();
+    walkerCapture = null;
+  }
+  backdropChanged();
+}
+export const getGlassCaptureEngine = () => captureEngine;
+/** The capture engine instance (stats, regions), null until a glass first draws with it. */
+export const getWalkerCapture = () => walkerCapture;
+
+function walker() {
+  if (walkerCapture || !walkerModule) return walkerCapture;
+  walkerCapture = walkerModule.createCapture({
+    root: glassRoot() || document.body,
+    // glass never sees glass (each glass's own element is a target too), except [data-glass-in-picture]
+    ignore: '[data-glass-ignore], [data-capture-ignore], [data-glass-host]:not([data-glass-in-picture]):not([data-glass-in-picture] *), [data-glass-host] > canvas',
+    pad: 48,
+    // the page colour is filled in by the engine where nothing paints; the backdrop pass is drawn first
+    pageBackground: false,
+    postProcess: (canvas, region) => {
+      const g = region.grade;
+      if (!g) return;
+      const c = canvas.getContext('2d', { willReadFrequently: true });
+      gradeRows(c, 0, canvas.height, g, (region.curve ??= curveOf(g.points)));
+    },
+  });
+  walkerCapture.onChange(() => backdropChanged());
+  if (typeof window !== 'undefined') window.__glassCapture = walkerCapture; // (experimental: for the bench / devtools)
+  return walkerCapture;
+}
+
+function drawBehindWalker(ctx, box, grade, opts, bk) {
+  const host = opts.self;
+  const cap = walker();
+  if (!host || !cap) return bk === null ? null : `bk:${bk}`;
+  let r = walkerRegions.get(host);
+  if (!r) {
+    r = cap.add(host, { pad: 48, visible: !!host.closest('[data-glass-in-picture]') });
+    walkerRegions.set(host, r);
+  }
+  if ((r.grade?.name ?? null) !== (grade?.name ?? null)) {
+    r.grade = grade;
+    r.curve = null;
+    r.invalidate();
+  }
+  r.draw(ctx, box);
+  return `w:${r.key()}:${Math.round(box.left * 4)}:${Math.round(box.top * 4)}:${grade ? grade.name : ''}:${bk ?? ''}`;
 }
 
 /**

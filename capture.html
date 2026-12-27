@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Capture lab: selective DOM capture</title>
+    <meta name="robots" content="noindex" />
+    <link rel="icon" href="%BASE_URL%favicon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/src/capture/lab.css" />
+  </head>
+  <body>
+    <main id="page">
+      <header class="hero">
+        <p class="kicker">Selective DOM capture</p>
+        <h1>Only what is behind the glass.</h1>
+        <p class="lede">
+          Each window below is a capture target. The engine walks the DOM once, keeps only what sits behind the windows,
+          and draws it back inside them: when the capture is right, a window is invisible except for its outline.
+        </p>
+      </header>
+
+      <section class="row">
+        <div class="card solid" id="solid">Solid #E63946</div>
+        <div class="card grad">Linear gradient</div>
+        <div class="card radial">Radial gradient</div>
+        <div class="card conic">Conic gradient</div>
+        <div class="card stripes">Tiled gradient</div>
+        <div class="card bordered">Borders <b>dashed</b></div>
+      </section>
+
+      <section class="media">
+        <figure class="photo-wrap"><img id="photo" src="/og.jpg" alt="Photo" /></figure>
+        <div class="video-wrap" id="video-wrap">
+          <video id="video" muted playsinline autoplay loop></video>
+          <div class="captions">Captions sit ON TOP of the video</div>
+        </div>
+        <canvas id="live" width="360" height="220"></canvas>
+      </section>
+
+      <section class="row">
+        <div class="scroller" id="scroller">
+          <ol>
+            <li>Scroll box item one</li><li>Scroll box item two</li><li>Scroll box item three</li><li>Scroll box item four</li>
+            <li>Scroll box item five</li><li>Scroll box item six</li><li>Scroll box item seven</li><li>Scroll box item eight</li>
+            <li>Scroll box item nine</li><li>Scroll box item ten</li>
+          </ol>
+        </div>
+        <div class="stack">
+          <div class="layer a">z 1</div>
+          <div class="layer b">z 3</div>
+          <div class="layer c">z 2, opacity .6</div>
+        </div>
+        <div class="forms">
+          <input value="Typed value" />
+          <input placeholder="Placeholder" />
+          <select><option>Selected option</option></select>
+          <button>Button</button>
+        </div>
+        <div class="icons">
+          <svg viewBox="0 0 24 24" width="48" height="48" fill="currentColor"><path d="M12 2l3 7h7l-5.5 4.5 2 7.5-6.5-4.5-6.5 4.5 2-7.5L2 9h7z" /></svg>
+          <svg viewBox="0 0 24 24" width="48" height="48" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9" /><path d="M8 12h8M12 8v8" /></svg>
+          <cap-shadow><span slot="label">Slotted light DOM</span></cap-shadow>
+        </div>
+      </section>
+
+      <section class="prose">
+        <h2>Long text wraps across many lines</h2>
+        <p id="prose">
+          The capture engine measures text with ranges, one word at a time, but only on the lines that fall inside a
+          capture area: a paragraph of a thousand words costs a handful of measurements when only two of its lines sit
+          behind a window. Everything outside every window is never painted at all, and most of it is never even styled.
+          The walker skips subtrees that clip their overflow and miss every area, and it skips leaf elements that miss
+          every area without reading their style. <em>Italic</em>, <strong>bold</strong> and <code>monospace</code> runs
+          are separate text nodes with their own fonts.
+        </p>
+        <p class="pulse" id="pulse">This line's background is a CSS animation (the region re-walks while it runs).</p>
+        <p>Ticker: <span id="ticker">0</span></p>
+      </section>
+      <div style="height: 60vh"></div>
+    </main>
+
+    <!-- The capture targets (windows) and the panel are created by src/capture/main.js -->
+    <script type="module" src="/src/capture/main.js"></script>
+  </body>
+</html>

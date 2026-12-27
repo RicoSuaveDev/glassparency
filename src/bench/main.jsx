@@ -25,7 +25,7 @@
  */
 import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { GLASS_VERSION, GlassProvider, GlassSwitch, glassEffectLens, useGlassHost } from 'glassparency';
+import { GLASS_VERSION, GlassProvider, GlassSwitch, glassEffectLens, setGlassCaptureEngine, useGlassHost } from 'glassparency';
 import { glassPerf } from 'glassparency/devtools';
 
 const PARAMS = new URLSearchParams(location.search);
@@ -33,6 +33,9 @@ const N = Math.max(1, Math.min(120, Number(PARAMS.get('n')) || 12));
 const MS = Math.max(1000, Number(PARAMS.get('ms')) || 5000);
 const AUTO = PARAMS.get('auto') === '1';
 const CSS_ONLY = PARAMS.get('css') === '1';
+// ?capture=walker: the experimental selective capture engine instead of the snapDOM page picture
+const CAPTURE = PARAMS.get('capture') === 'walker' ? 'walker' : 'snapshot';
+if (CAPTURE === 'walker') setGlassCaptureEngine('walker');
 const SCENARIOS = ['idle', 'scroll', 'move', 'springs', 'churn'];
 const ONLY = PARAMS.get('only') ? PARAMS.get('only').split(',').filter((s) => SCENARIOS.includes(s)) : SCENARIOS;
 const WARMUP = 500;
@@ -148,6 +151,7 @@ function envOf() {
     n: N,
     ms: MS,
     css: CSS_ONLY,
+    capture: CAPTURE,
     ua: navigator.userAgent,
     dpr: devicePixelRatio,
     viewport: `${innerWidth}x${innerHeight}`,
@@ -172,7 +176,7 @@ const save = (v) => {
   }
 };
 /** Runs are compared only with runs of the same size and renderer. */
-const keyOf = () => `n${N}${CSS_ONLY ? '-css' : ''}`;
+const keyOf = () => `n${N}${CSS_ONLY ? '-css' : ''}${CAPTURE === 'walker' ? '-walker' : ''}`;
 
 // --- The page ---------------------------------------------------------------------------------
 function Bench() {
@@ -276,6 +280,8 @@ function Bench() {
     // (the comparison shown stays the run before this one until the page reloads)
     window.__glassBench = done;
     console.log('[glassparency bench]', JSON.stringify(done));
+    // ?report=1: hand the result to the dev server (headless browsers, the iOS simulator)
+    if (PARAMS.get('report') === '1') fetch('/__report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ua: `bench-${CAPTURE}-${navigator.userAgent}`, ...done }) }).catch(() => {});
     return done;
   };
 
@@ -364,7 +370,7 @@ function Panel({ running, results, prior, collapsed, setCollapsed, hud, toggleHu
   return (
     <div className={`bench-panel${collapsed ? ' collapsed' : ''}`} data-glass-ignore="">
       <div>
-        <b>Glassparency bench</b> <span className="muted">v{GLASS_VERSION} · n={N} · {MS} ms{CSS_ONLY ? ' · css' : ''}</span>{' '}
+        <b>Glassparency bench</b> <span className="muted">v{GLASS_VERSION} · n={N} · {MS} ms{CSS_ONLY ? ' · css' : ''}{CAPTURE === 'walker' ? ' · walker' : ''}</span>{' '}
         <button onClick={() => setCollapsed(!collapsed)}>{collapsed ? 'show' : 'hide'}</button>
       </div>
       <div className="bench-body">

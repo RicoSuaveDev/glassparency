@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
@@ -15,9 +15,30 @@ const LIB = fileURLToPath(new URL('./library', import.meta.url));
 const V2 = `${LIB}/v2`;
 const VERSION = JSON.parse(readFileSync(`${LIB}/npm/package.template.json`, 'utf8')).version;
 
+// Dev only: POST /__report saves a test page's JSON result (capture.html ?report=1), so headless
+// browsers and the iOS simulator can be tested from the command line. CAPTURE_REPORT_DIR picks the
+// folder (default node_modules/.capture-reports).
+const reports = {
+  name: 'glassparency-test-reports',
+  configureServer(server) {
+    server.middlewares.use('/__report', (req, res) => {
+      if (req.method !== 'POST') return res.end();
+      let body = '';
+      req.on('data', (c) => (body += c));
+      req.on('end', () => {
+        const dir = process.env.CAPTURE_REPORT_DIR || fileURLToPath(new URL('./node_modules/.capture-reports', import.meta.url));
+        mkdirSync(dir, { recursive: true });
+        const ua = (JSON.parse(body || '{}').ua || 'unknown').replace(/[^a-z0-9]+/gi, '-').slice(0, 80);
+        writeFileSync(`${dir}/${Date.now()}-${ua}.json`, body);
+        res.end('ok');
+      });
+    });
+  },
+};
+
 export default defineConfig({
   base: process.env.BASE_PATH || '/',
-  plugins: [react()],
+  plugins: [react(), reports],
   // (the library's version string, as the package build fills it in)
   define: local ? {} : { __LIQUID_GLASS_VERSION__: JSON.stringify(`${VERSION}+source`) },
   resolve: {
@@ -38,6 +59,6 @@ export default defineConfig({
   build: {
     chunkSizeWarningLimit: 1100,
     // bench.html: the fixed benchmark page (src/bench/), published next to the demo
-    rollupOptions: { input: { main: fileURLToPath(new URL('./index.html', import.meta.url)), bench: fileURLToPath(new URL('./bench.html', import.meta.url)) } },
+    rollupOptions: { input: { main: fileURLToPath(new URL('./index.html', import.meta.url)), bench: fileURLToPath(new URL('./bench.html', import.meta.url)), capture: fileURLToPath(new URL('./capture.html', import.meta.url)) } },
   },
 });

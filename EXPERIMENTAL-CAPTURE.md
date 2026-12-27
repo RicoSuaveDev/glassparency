@@ -72,3 +72,34 @@ What's missing is what would make it automatic and fast:
 - [caniuse: CSS element()](https://caniuse.com/css-element-function) · [MDN: element()](https://developer.mozilla.org/en/CSS/element) · [Firefox bug 707106](https://bugzilla.mozilla.org/show_bug.cgi?id=707106)
 - [web-features: requestVideoFrameCallback](https://web-platform-dx.github.io/web-features-explorer/features/request-video-frame-callback) · [caniuse: importExternalTexture](https://caniuse.com/mdn-api_gpudevice_importexternaltexture) · [tfjs #8733: iOS 26 importExternalTexture issue](https://github.com/tensorflow/tfjs/issues/8733)
 - [Chromium: cross-domain images in WebGL](https://blog.chromium.org/2011/07/using-cross-domain-images-in-webgl-and.html) · [WebKit bug 135379: cross-origin video in WebGL](https://bugs.webkit.org/show_bug.cgi?id=135379)
+
+## 5. Experiment 1 results: selective DOM capture (December 27, 2026)
+
+Built: `library/v2/capture/` (standalone; see its README), the test lab `capture.html`, and an opt-in switch in Glassparency: `setGlassCaptureEngine('walker')` (bench: `?capture=walker`).
+
+**Correctness:** 13/13 lab checks on Chrome 156 (headless and in-app), Firefox 158 (headless) and iOS 27.3 Safari (simulator). The checks cover:
+- solid colour, z-index order, opacity and shadow DOM
+- gradients and text
+- an `<img>` (detected as `direct image`)
+- a live `<video>` with HTML captions on top (three layers; frames keep arriving)
+- a live `<canvas>`
+- scrolling, and a CSS animation (matches the live computed colour)
+
+**Selectivity:** a 120×70 area walks 22 styled elements into 2 display items. The whole window is 34–37 styled into 24–28 items.
+
+**Speed: bench.html, 12 glasses, engine ms per frame (avg / p95).** M5 Mac; Chrome headless at 60 Hz, Firefox headless at 72 Hz.
+
+| scenario | Chrome snapDOM | Chrome walker | Firefox snapDOM | Firefox walker |
+|---|---|---|---|---|
+| churn (DOM changes under glass) | 3.90 / 21.0 (8 pictures × 15 ms) | **0.97 / 1.2** | 8.58 / 38 (8 × 23 ms) | **0.88 / 2.0** |
+| scroll | **0.74 / 1.0** | 1.46 / 16.7 | **21.8 / 26** | 27.5 / 39 |
+| move | **1.64 / 2.8** | 2.39 / 4.9 | **27.8 / 32** | 28.5 / 37 |
+| springs / idle | same | same | same | same |
+
+**Findings**
+- **DOM changes:** the walker is 4–10× cheaper on average and 17–19× better at p95. It never stalls a frame on a page picture.
+- **Scrolling:** worse, because of the **material grade**. Graded glass (the tab-bar colour curve) is recoloured on the CPU with `getImageData` after every re-walk, about 2 ms per glass. Ungraded glass paints in about 0.1 ms. Next fix: apply the grade in the glass shader, on the GPU, for both engines.
+- **Firefox:** both engines spend about 22–28 ms per frame when glass moves or the page scrolls. That's the WebGL→2D canvas copy Firefox does through the CPU (bug 1163426), not capture. It confirms Tier 1 #2 of PERFORMANCE-RESEARCH.md: remove the per-element canvas copy.
+- **Scroll re-walks:** walking ahead in the scroll direction cut re-walks from 40 to 16 per 120 scrolled frames. Each walk for all 12 glasses takes about 1 ms.
+
+**Next:** grade on the GPU; spread re-walks over several frames when many glasses run out of captured area at once; `::before` / `::after`; same-origin iframes; then hand video and image sources straight to the GPU (region.direct) instead of through the 2D layers.

@@ -188,3 +188,9 @@ export {
   loseGlassContext,
   legacyLensOf,
 } from './legacy/index.js';
+
+// EXPERIMENTAL (branch experimental): the selective DOM capture engine as the glass's backdrop.
+// setGlassCaptureEngine('walker') | ('snapshot', the default). Async-safe: the engine loads on first use.
+export function setGlassCaptureEngine(kind) {
+  return import('./engine/pagePicture.js').then((m) => m.setGlassCaptureEngine(kind));
+}

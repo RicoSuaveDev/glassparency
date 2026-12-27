@@ -1,0 +1,53 @@
+/* Capture lab (capture.html). System fonts only; local media only. */
+* { box-sizing: border-box; }
+html { background: #f3f1ec; }
+body { margin: 0; font: 16px/1.5 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1b1b1f; }
+main { padding: 32px 5vw 0; }
+.hero { padding: 24px 0 12px; }
+.kicker { text-transform: uppercase; letter-spacing: .12em; font-size: 12px; font-weight: 700; color: #6b5cff; margin: 0; }
+h1 { font-size: clamp(36px, 6vw, 72px); line-height: 1.02; margin: 8px 0 12px; letter-spacing: -.03em; }
+.lede { max-width: 720px; color: #444; }
+.row { display: flex; flex-wrap: wrap; gap: 16px; margin: 20px 0; }
+.card { width: 180px; height: 120px; border-radius: 18px; display: grid; place-items: center; font-weight: 700; color: #fff; box-shadow: 0 8px 24px rgba(0,0,0,.18); }
+.solid { background: #e63946; }
+.grad { background: linear-gradient(135deg, #ff7a18, #af002d 70%); }
+.radial { background: radial-gradient(circle at 30% 30%, #fff59d, #00bfa5 60%, #004d40); color: #003; }
+.conic { background: conic-gradient(from 45deg, #f72585, #7209b7, #3a0ca3, #4cc9f0, #f72585); }
+.stripes { background: linear-gradient(45deg, #222 25%, #ffd166 25% 50%, #222 50% 75%, #ffd166 75%) 0 0 / 24px 24px; }
+.bordered { background: #fff; color: #222; border: 4px dashed #6b5cff; box-shadow: none; }
+.media { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin: 24px 0; }
+.photo-wrap { margin: 0; }
+#photo { width: 100%; height: 220px; object-fit: cover; border-radius: 22px; display: block; }
+.video-wrap { position: relative; height: 220px; border-radius: 22px; overflow: hidden; background: #000; }
+#video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.captions { position: absolute; left: 12px; right: 12px; bottom: 12px; padding: 6px 10px; border-radius: 8px; background: rgba(0,0,0,.6); color: #fff; font-weight: 600; text-align: center; }
+#live { width: 100%; height: 220px; border-radius: 22px; background: #111; display: block; }
+.scroller { width: 220px; height: 150px; overflow: auto; background: #fff; border-radius: 14px; border: 1px solid #ddd; padding: 4px 12px; }
+.stack { position: relative; width: 240px; height: 150px; }
+.layer { position: absolute; width: 130px; height: 90px; border-radius: 12px; display: grid; place-items: center; color: #fff; font-weight: 700; }
+.layer.a { left: 0; top: 0; background: #118ab2; z-index: 1; }
+.layer.b { left: 50px; top: 30px; background: #06d6a0; z-index: 3; }
+.layer.c { left: 100px; top: 55px; background: #ef476f; z-index: 2; opacity: .6; }
+.forms { display: grid; gap: 8px; width: 220px; }
+.forms input, .forms select, .forms button { font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid #bbb; background: #fff; }
+.forms button { background: #1b1b1f; color: #fff; border-color: #1b1b1f; }
+.icons { display: flex; align-items: center; gap: 16px; color: #6b5cff; }
+.prose { max-width: 760px; }
+.prose h2 { font-size: 32px; margin: 12px 0; }
+.pulse { padding: 8px 12px; border-radius: 10px; animation: pulse 2s ease-in-out infinite alternate; }
+@keyframes pulse { from { background: #ffe066; } to { background: #74c0fc; } }
+
+/* Capture targets */
+.win { position: fixed; width: 220px; height: 140px; border-radius: 28px; outline: 1.5px solid rgba(255, 0, 128, .9); outline-offset: 0; cursor: grab; touch-action: none; z-index: 50; overflow: hidden; }
+.win canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.win .tag { position: absolute; left: 8px; top: -2px; transform: translateY(-100%); font: 600 11px/1.6 ui-monospace, Menlo, monospace; color: #fff; background: rgba(255, 0, 128, .9); padding: 0 6px; border-radius: 6px 6px 0 0; white-space: nowrap; pointer-events: none; }
+.win.xray canvas { filter: grayscale(1) contrast(1.1); }
+.win:active { cursor: grabbing; }
+.win-label { position: absolute; left: 10px; bottom: 8px; font: 600 11px/1.3 ui-monospace, Menlo, monospace; color: #fff; background: rgba(255, 0, 128, .85); padding: 2px 6px; border-radius: 6px; pointer-events: none; }
+
+.panel { position: fixed; right: 8px; top: 8px; z-index: 100; width: 340px; max-height: calc(100vh - 16px); overflow: auto; background: rgba(16,16,18,.9); color: #eee; font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; border-radius: 10px; padding: 10px 12px; }
+.panel button { font: inherit; border: 0; border-radius: 5px; padding: 3px 8px; margin: 2px 4px 2px 0; background: #ddd; color: #111; }
+.panel .muted { opacity: .6; }
+.panel .ok { color: #6ee787; }
+.panel .bad { color: #ff8080; }
+.panel.collapsed .body { display: none; }
