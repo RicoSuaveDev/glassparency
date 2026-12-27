@@ -356,8 +356,6 @@ function walker() {
     // glass never sees glass (each glass's own element is a target too), except [data-glass-in-picture]
     ignore: '[data-glass-ignore], [data-capture-ignore], [data-glass-host]:not([data-glass-in-picture]):not([data-glass-in-picture] *), [data-glass-host] > canvas',
     pad: 48,
-    // a glass never refracts the inside of the glass control it is part of (its own resting knob)
-    ownedBy: '[data-glass-host]',
     // the page colour is filled in by the engine where nothing paints; the backdrop pass is drawn first
     pageBackground: false,
     postProcess: (canvas, region) => {
