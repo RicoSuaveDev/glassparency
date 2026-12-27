@@ -498,6 +498,9 @@ export function scan(root, areas, opt) {
     stats.styled++;
     const display = cs.display;
     if (display === 'none') return;
+    // opacity 0 paints nothing, its shadows and children included (a control's resting knob faded
+    // out while its lens is held: its box-shadow stayed in the capture as a ring inside the lens)
+    if (parseFloat(cs.opacity) <= 0.002) return;
     const contents = display === 'contents';
     if (!hit && !contents && (opt.fast || clipsOverflow(cs)) && r.width + r.height > 0) {
       stats.pruned++;
