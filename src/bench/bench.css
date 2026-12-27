@@ -80,3 +80,6 @@ body {
 .bench-panel .better { color: #6ee787; }
 .bench-panel .worse { color: #ff8080; }
 .bench-panel .muted { opacity: 0.6; }
+
+/* The video behind the glass (scenario "video") */
+.bench-video { grid-column: 1 / -1; width: 100%; height: 300px; object-fit: cover; border-radius: 24px; background: #111; display: block; }

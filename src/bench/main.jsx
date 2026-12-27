@@ -25,7 +25,7 @@
  */
 import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { GLASS_VERSION, GlassProvider, GlassSwitch, glassEffectLens, setGlassCaptureEngine, useGlassHost } from 'glassparency';
+import { GLASS_VERSION, GlassProvider, GlassSwitch, glassEffectLens, setGlassCaptureEngine, setGlassGradeMode, setGlassLiveMode, useGlassHost } from 'glassparency';
 import { glassPerf } from 'glassparency/devtools';
 
 const PARAMS = new URLSearchParams(location.search);
@@ -36,7 +36,40 @@ const CSS_ONLY = PARAMS.get('css') === '1';
 // ?capture=walker: the experimental selective capture engine instead of the snapDOM page picture
 const CAPTURE = PARAMS.get('capture') === 'walker' ? 'walker' : 'snapshot';
 if (CAPTURE === 'walker') setGlassCaptureEngine('walker');
-const SCENARIOS = ['idle', 'scroll', 'move', 'springs', 'churn'];
+// ?grade=cpu: material grades on the CPU (2.0's way) instead of the glass shader
+const GRADE = PARAMS.get('grade') === 'cpu' ? 'cpu' : 'gpu';
+if (GRADE === 'cpu') setGlassGradeMode('cpu');
+// ?live=cpu: a video behind glass drawn into the 2D backdrop every frame instead of composited on the GPU
+const LIVE = PARAMS.get('live') === 'cpu' ? 'cpu' : 'gpu';
+if (LIVE === 'cpu') setGlassLiveMode('cpu');
+
+// The video behind the glass (scenario "video"): generated here from a canvas, so it is the same
+// everywhere and needs no network or CORS. It plays only during that scenario.
+const videoSrc = typeof document !== 'undefined' ? document.createElement('canvas') : null;
+let videoTime = 0;
+function drawVideoFrame() {
+  const c = videoSrc.getContext('2d');
+  videoTime += 1 / 30;
+  const t = videoTime;
+  const g = c.createLinearGradient(0, 0, 640, 360);
+  g.addColorStop(0, `hsl(${(t * 50) % 360} 80% 45%)`);
+  g.addColorStop(1, `hsl(${(t * 50 + 140) % 360} 80% 35%)`);
+  c.fillStyle = g;
+  c.fillRect(0, 0, 640, 360);
+  for (let i = 0; i < 8; i++) {
+    c.fillStyle = `hsl(${i * 45} 90% 60%)`;
+    c.beginPath();
+    c.arc(320 + Math.cos(t * 1.3 + i) * 240, 180 + Math.sin(t * 1.9 + i) * 120, 34, 0, Math.PI * 2);
+    c.fill();
+  }
+}
+if (videoSrc) {
+  videoSrc.width = 640;
+  videoSrc.height = 360;
+  drawVideoFrame();
+}
+let videoTimer = 0;
+const SCENARIOS = ['idle', 'scroll', 'move', 'springs', 'churn', 'video'];
 const ONLY = PARAMS.get('only') ? PARAMS.get('only').split(',').filter((s) => SCENARIOS.includes(s)) : SCENARIOS;
 const WARMUP = 500;
 const SWITCHES = 4;
@@ -64,6 +97,7 @@ function Page({ tick }) {
           <h2>
             Block {b + 1}: {text(b, 4)}
           </h2>
+          {b === 0 && <BenchVideo />}
           {b === 1 && <div className="bench-ticker">{String(tick).padStart(6, '0')}</div>}
           {Array.from({ length: 6 }, (_, i) => (
             <div
@@ -81,6 +115,27 @@ function Page({ tick }) {
       ))}
     </div>
   );
+}
+
+function BenchVideo() {
+  const ref = useRef(null);
+  useEffect(() => {
+    const v = ref.current;
+    if (!v || !videoSrc.captureStream) return;
+    v.srcObject = videoSrc.captureStream(30);
+    // (a captured canvas sends a frame only when it is drawn on after the capture starts)
+    v.play().catch(() => {});
+    const t = setInterval(drawVideoFrame, 1000 / 30);
+    const stop = setTimeout(() => {
+      clearInterval(t);
+      v.pause();
+    }, 400);
+    return () => {
+      clearInterval(t);
+      clearTimeout(stop);
+    };
+  }, []);
+  return <video ref={ref} id="bench-video" className="bench-video" muted playsInline />;
 }
 
 // --- The glass --------------------------------------------------------------------------------
@@ -152,6 +207,8 @@ function envOf() {
     ms: MS,
     css: CSS_ONLY,
     capture: CAPTURE,
+    grade: GRADE,
+    live: LIVE,
     ua: navigator.userAgent,
     dpr: devicePixelRatio,
     viewport: `${innerWidth}x${innerHeight}`,
@@ -176,7 +233,7 @@ const save = (v) => {
   }
 };
 /** Runs are compared only with runs of the same size and renderer. */
-const keyOf = () => `n${N}${CSS_ONLY ? '-css' : ''}${CAPTURE === 'walker' ? '-walker' : ''}`;
+const keyOf = () => `n${N}${CSS_ONLY ? '-css' : ''}${CAPTURE === 'walker' ? '-walker' : ''}${GRADE === 'cpu' ? '-cpugrade' : ''}${LIVE === 'cpu' ? '-cpulive' : ''}`;
 
 // --- The page ---------------------------------------------------------------------------------
 function Bench() {
@@ -231,10 +288,18 @@ function Bench() {
       }, 300);
     } else if (name === 'churn') {
       timer = setInterval(() => setTick((t) => t + 1), 100);
+    } else if (name === 'video') {
+      const v = document.getElementById('bench-video');
+      v?.play().catch(() => {});
+      videoTimer = setInterval(drawVideoFrame, 1000 / 30);
     }
     return () => {
       cancelAnimationFrame(raf);
       clearInterval(timer);
+      if (name === 'video') {
+        clearInterval(videoTimer);
+        document.getElementById('bench-video')?.pause();
+      }
       if (name === 'move') handles.current.forEach((g) => {
         if (!g?.el) return;
         g.el.style.translate = '';
@@ -281,7 +346,7 @@ function Bench() {
     window.__glassBench = done;
     console.log('[glassparency bench]', JSON.stringify(done));
     // ?report=1: hand the result to the dev server (headless browsers, the iOS simulator)
-    if (PARAMS.get('report') === '1') fetch('/__report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ua: `bench-${CAPTURE}-${navigator.userAgent}`, ...done }) }).catch(() => {});
+    if (PARAMS.get('report') === '1') fetch('/__report', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ua: `bench-${CAPTURE}-${GRADE}-${LIVE}-${navigator.userAgent}`, ...done }) }).catch(() => {});
     return done;
   };
 

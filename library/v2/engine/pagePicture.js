@@ -273,6 +273,39 @@ export function drawBehind(ctx, box, grade = null, opts = {}) {
   return `${grade ? grade.name : ''}:${s.version}:${Math.round(dx * 4)}:${Math.round(dy * 4)}:${bk ?? ''}`;
 }
 
+// --- Where material grades run (2.1) -----------------------------------------------------------
+// 'gpu' (default): the glass shader grades every read of the page picture (engine.ts GP2 change 15),
+// so neither the page picture nor the capture layers are recoloured on the CPU. 'cpu': as 2.0.
+let gradeMode = 'gpu';
+export function setGlassGradeMode(mode) {
+  gradeMode = mode === 'cpu' ? 'cpu' : 'gpu';
+  backdropChanged();
+}
+export const gradeOnGpu = () => gradeMode === 'gpu';
+
+// --- Live layers on the GPU (2.1) ---------------------------------------------------------------
+// 'gpu' (default): with the capture engine, a <video> / <canvas> behind glass is handed to the glass
+// engine as a texture source (engine.ts GP2 change 16) and composited on the GPU; its frames only
+// re-composite, they never repaint or re-upload the 2D backdrop. 'cpu': drawn into the backdrop.
+let liveMode = 'gpu';
+export function setGlassLiveMode(mode) {
+  liveMode = mode === 'cpu' ? 'cpu' : 'gpu';
+  backdropChanged();
+}
+const liveListeners = new Set();
+/** Be told when the live layers behind a glass element have a new frame: fn(element). */
+export function onLive(fn) {
+  liveListeners.add(fn);
+  return () => liveListeners.delete(fn);
+}
+/** The live layers behind `host` for the glass engine (canvas CSS px from `box`), or null (none / drawn on the CPU). */
+export function liveLayersFor(host, box) {
+  if (captureEngine !== 'walker' || liveMode !== 'gpu' || !walkerCapture) return null;
+  const r = walkerRegions.get(host);
+  if (!r || !r.gpuLive) return null;
+  return r.gpuLayers(box);
+}
+
 // --- EXPERIMENTAL: the selective capture engine (../capture/) ----------------------------------
 // setGlassCaptureEngine('walker'): each glass captures only what is behind it, with the DOM walker
 // (one walk for every glass that needs one, region layers cached, <video> / <canvas> drawn live
@@ -316,7 +349,15 @@ function walker() {
       gradeRows(c, 0, canvas.height, g, (region.curve ??= curveOf(g.points)));
     },
   });
-  walkerCapture.onChange(() => backdropChanged());
+  walkerCapture.onChange((region) => {
+    // a new frame of a live layer the GPU composites: only that glass re-composites
+    if (region.gpuLive && region.version === region.seenVersion) {
+      for (const fn of liveListeners) fn(region.el);
+      return;
+    }
+    region.seenVersion = region.version;
+    backdropChanged();
+  });
   if (typeof window !== 'undefined') window.__glassCapture = walkerCapture; // (experimental: for the bench / devtools)
   return walkerCapture;
 }
@@ -334,6 +375,12 @@ function drawBehindWalker(ctx, box, grade, opts, bk) {
     r.grade = grade;
     r.curve = null;
     r.invalidate();
+  }
+  // Live layers on the GPU: only the static layers under them are painted here.
+  r.gpuLive = liveMode === 'gpu' && !grade && r.live && r.gpuLayers(box) !== null;
+  if (r.gpuLive) {
+    r.drawBase(ctx, box);
+    return `wg:${r.keyStatic()}:${Math.round(box.left * 4)}:${Math.round(box.top * 4)}:${bk ?? ''}`;
   }
   r.draw(ctx, box);
   return `w:${r.key()}:${Math.round(box.left * 4)}:${Math.round(box.top * 4)}:${grade ? grade.name : ''}:${bk ?? ''}`;

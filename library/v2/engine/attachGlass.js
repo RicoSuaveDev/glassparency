@@ -30,7 +30,7 @@
  * =============================================================================
  */
 import { getGlassEngine, surfaceColorOf, DESIGN_HEIGHT } from './engine.ts';
-import { drawBehind, onPicture, onBackdrop, pictureNonce, releaseArea } from './pagePicture.js';
+import { drawBehind, gradeOnGpu, liveLayersFor, onLive, onPicture, onBackdrop, pictureNonce, releaseArea } from './pagePicture.js';
 import { ensureNoSelect } from './noSelect.js';
 // (Plan Phase 1.2) 1.5.3's provider rules: can the engine draw here, and
 // what to do when its WebGL context is lost (engine/glassState.js)
@@ -197,6 +197,7 @@ export function attachGlass(host, options = {}) {
     return { side: Math.ceil(reach), top: Math.ceil(Math.max(0, reach - off)), bottom: Math.ceil(reach + off) };
   };
 
+  let lastBox = null; // (where the backdrop was last painted: the live layers are placed from it)
   const view = {
     canvas,
     ctx,
@@ -305,6 +306,9 @@ export function attachGlass(host, options = {}) {
         // GP2 change 13: the custom outline (engine GlassLens.shapeField)
         ...(field ? { shapeField: field } : {}),
         shadow: o.shadow,
+        // 2.1: the material grade on the GPU (engine GlassLens.grade). Glass that paints other glass
+        // under itself (o.under: the tab bar's lifted lens) keeps the CPU grade, which leaves that out.
+        ...(o.grade && !o.under && gradeOnGpu() ? { grade: o.grade } : {}),
         // (2026-12-23, the glass tuner) softness / offset / flush tunable; defaults unchanged
         shadowSoftness: o.shadowSoftness ?? 34 * 0.6,
         shadowOffset: o.shadowOffset ?? 22 * 0.5,
@@ -334,6 +338,9 @@ export function attachGlass(host, options = {}) {
         // shows none: ours turned the whole bar grey while dragging).
         pointerLight: o.pointerLight !== false,
         refraction: {
+          // 2.1 (engine GP2 change 16): the live layers behind this glass (a <video>, a <canvas>),
+          // composited on the GPU; positioned from where the backdrop was last painted.
+          live: () => (lastBox ? liveLayersFor(host, lastBox) : null),
           // `back` origin = the canvas's top-left, 1 unit = 1 CSS px.
           paint: (back) => {
             // A host scaled by CSS (our squish swells the tab bar) scales this
@@ -347,6 +354,7 @@ export function attachGlass(host, options = {}) {
             const sy = gh ? rect.height / gh : 1;
             // (cX, cY: the host's centre in canvas units, from above)
             const box = { left: rect.left + rect.width / 2 - cX, top: rect.top + rect.height / 2 - cY };
+            lastBox = box;
             const scaled = Math.abs(sx - 1) > 1e-4 || Math.abs(sy - 1) > 1e-4;
             if (scaled) {
               back.save();
@@ -360,7 +368,8 @@ export function attachGlass(host, options = {}) {
             // (`area` = the host's real on-screen rect: `box` above has only left/top —
             // reserving with box.width / box.height gave NaN, and 1.5.3's capture
             // then took every picture at NaN size: nothing of the page showed)
-            const key = drawBehind(back, box, o.grade || null, { picture: o.picture !== false, reserve: o.registry ? null : areaKey, area: rect, self: host });
+            const cpuGrade = o.grade && (o.under || !gradeOnGpu()) ? o.grade : null;
+            const key = drawBehind(back, box, cpuGrade, { picture: o.picture !== false, reserve: o.registry ? null : areaKey, area: rect, self: host });
             // options.under(ctx, box): paint more on top of the page picture —
             // other GLASS this one sits on (the page picture leaves glass out).
             // The tab bar's lifted lens draws the bar's own glass and items
@@ -486,6 +495,12 @@ export function attachGlass(host, options = {}) {
   io.observe(host);
   // the live backdrop changed (an image loaded, a backdrop moved, a video
   // frame): paint again on this frame — no new picture needed
+  // a live layer behind this glass has a new frame: composite it (nothing is repainted)
+  const offLive = onLive((el) => {
+    if (el !== host) return;
+    view.live = true;
+    engine?.wake();
+  });
   const offBackdrop = onBackdrop(() => {
     view.repaint = true;
     engine?.wake();
@@ -577,6 +592,7 @@ export function attachGlass(host, options = {}) {
     io.disconnect();
     offPicture();
     offBackdrop();
+    offLive();
     releaseArea(areaKey);
     canvas.remove();
     // GP2 change 13: the outline's field and what text glass changed on the host

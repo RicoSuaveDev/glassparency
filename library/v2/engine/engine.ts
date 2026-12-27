@@ -34,6 +34,14 @@
 //      the page from its OWN edge (theirs bent it from the body's, which shows
 //      as streaks once a droplet is as big as a button: the morph, where each
 //      droplet is a whole glass circle). Without droplets nothing changes.
+//  16. live layers on the GPU: refraction.live() hands over the parts of the backdrop that change
+//      every frame (a <video>, a <canvas>, and the static capture layers above them). The static
+//      backdrop is uploaded once (Painted.base); on each frame the live sources are uploaded as
+//      textures and composited over it into the back texture (COMPOSE), all on the GPU: a playing
+//      video never repaints or re-uploads the 2D backdrop. GlassView.live = a live layer changed.
+//  15. grade on the GPU: GlassLens.grade (a material grade: grey curve + chroma gain + ceiling,
+//      pagePicture.js "Material grades") is applied in backdrop(), to every read of the page
+//      picture, from a 256-entry curve texture: the page picture needs no CPU recolouring.
 //  14. perf: frame-phase timers (./perf.js), each hook one `if (perf.on)` check:
 //      measure / paint / mirror / upload / draw / copy per engine frame, the
 //      views drawn and skipped, the uploads, and the GPU time where the browser
@@ -61,6 +69,15 @@
 import { perf, perfAdd, perfFrameEnd, perfFrameStart, perfGpuTimer } from './perf.js'
 
 export type Rgb = [number, number, number]
+/** GP2 change 16: one layer composited over the backdrop on the GPU (see GlassLens.refraction.live). */
+export type LiveLayer = {
+  source: TexImageSource
+  version: number
+  dst: { x: number; y: number; w: number; h: number }
+  uv?: { u0: number; v0: number; u1: number; v1: number }
+  clip?: { x: number; y: number; w: number; h: number; r: number }
+  alpha?: number
+}
 export type Rgba = [number, number, number, number]
 
 /** One frame of one glass shape. Lengths in CSS px; origin = the canvas's top-left. */
@@ -152,7 +169,15 @@ export type GlassLens = {
   /** An outline: a flat line on the very edge of the glass, `width` CSS px wide, centred on the edge (half on the page, half on the glass) and drawn over every light. The border line, if any, then lies just inside it. */
   outline?: { color: Rgb; alpha: number; width: number }
   /** Textured lens: paints what lies beneath and bends it. */
+  /** GP2 change 15: a material grade applied to the backdrop on the GPU (see pagePicture.js grades). */
+  grade?: { name: string; points: number[][]; chroma?: number; max?: number }
   refraction?: {
+    /**
+     * GP2 change 16: the live layers over the painted backdrop, top last, in the canvas's CSS px:
+     * each one a texture source drawn into `dst`, from `uv` (0–1, top-left origin), clipped to a
+     * rounded `clip`, at `alpha`. `version` changes when the source has new pixels. null / [] = none.
+     */
+    live?: () => LiveLayer[] | null
     /**
      * Return `false` when both layers came out exactly as the last time, colours included: they
      * are not uploaded again, not even on a frame that re-read sizes and colours.
@@ -320,6 +345,8 @@ export type GlassView = {
    * itself has not, as on scroll: the layers are painted again, sizes and colours are not re-read.
    */
   repaint?: boolean
+  /** GP2 change 16: a live layer (refraction.live) has a new frame: composite it, paint nothing. */
+  live?: boolean
   /**
    * What surrounds the glass, when it changes and neither the glass nor what lies behind it
    * does, as a box that scrolls beside it. `'moving'` while it changes: the picture the rim
@@ -1084,6 +1111,27 @@ void main() {
 }
 `
 
+// GP2 change 16: one live layer over the backdrop, in the back texture's px (top-left origin).
+const COMPOSE = `#version 300 es
+precision highp float;
+uniform sampler2D uSrc;
+uniform vec4 uDst, uUv, uClip;
+uniform float uRad, uAlpha, uH;
+out vec4 o;
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, uH - gl_FragCoord.y);
+  vec2 t = (p - uDst.xy) / uDst.zw;
+  if (any(lessThan(t, vec2(0.0))) || any(greaterThan(t, vec2(1.0)))) discard;
+  vec2 c = uClip.xy + uClip.zw * 0.5;
+  vec2 q = abs(p - c) - (uClip.zw * 0.5 - vec2(uRad));
+  float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uRad;
+  float m = clamp(0.5 - d, 0.0, 1.0);
+  // (sources are uploaded flipped: their top row at v = 1)
+  vec2 uv = vec2(mix(uUv.x, uUv.z, t.x), 1.0 - mix(uUv.y, uUv.w, t.y));
+  o = texture(uSrc, uv) * (m * uAlpha);
+}
+`
+
 const FRAGMENT = `#version 300 es
 precision highp float;
 uniform vec2 uSize, uCenter, uHalf, uLightDir;
@@ -1240,6 +1288,9 @@ uniform vec4 uFrostPass;
 // How many halvings smaller the picture of the page was painted (BACK_SKIP in the engine): its
 // mip levels are read that many lower.
 uniform float uBackSkip;
+// GP2 change 15: the material grade (x: on, y: chroma gain, z: ceiling 0-1) and its grey curve (256 x 1).
+uniform vec3 uGrade;
+uniform sampler2D uGradeCurve;
 uniform float uCssPx;
 uniform sampler2D uAround;
 uniform vec4 uAroundBox;
@@ -1272,6 +1323,14 @@ vec2 toUv(vec2 d) {
 }
 vec3 backdrop(vec2 st, float lod) {
   vec4 c = textureLod(uBack, st, max(lod - uBackSkip, 0.0));
+  // GP2 change 15: out = curve(L) + q (c - L), at most the ceiling, on the unpremultiplied colour
+  // (as pagePicture.js gradeRows did on the CPU); empty picture (the surface colour) is not graded.
+  if (uGrade.x > 0.5 && c.a > 0.0) {
+    vec3 s = c.rgb / c.a;
+    float L = dot(s, vec3(0.2126, 0.7152, 0.0722));
+    float base = texture(uGradeCurve, vec2((L * 255.0 + 0.5) / 256.0, 0.5)).r;
+    c.rgb = clamp(min(vec3(base) + uGrade.y * (s - L), vec3(uGrade.z)), 0.0, 1.0) * c.a;
+  }
   return c.rgb + (1.0 - c.a) * uSurface;
 }
 // What surrounds the glass (GlassLens.reflection), at a point of the canvas in design units and
@@ -2249,7 +2308,7 @@ function createEngine(): GlassEngine | null {
     return soft > 0 ? clamp(Math.floor(Math.log2(soft * 0.8) - 0.5), 0, BACK_SKIP.most) : 0
   }
   /** `held`: what of the page's picture its texture holds (refraction.part), null = all of it. */
-  type Painted = { back: Picture; front: Picture; w: number; h: number; skip: number; at: number; held: Part | null; near: number }
+  type Painted = { back: Picture; front: Picture; w: number; h: number; skip: number; at: number; held: Part | null; near: number; base?: Picture }
   const painted = new Map<GlassView, Painted>()
   // A third, small one for what surrounds a lens (its reflection), and each view's own texture of it:
   // where the picture was taken (the canvas's box then, CSS px) and how far past it it reaches.
@@ -2432,7 +2491,29 @@ function createEngine(): GlassEngine | null {
   // texture per view that has one, uploaded again only when its field's version changes. The
   // unit is never left empty (a 1 x 1 field while no glass has an outline).
   gl.uniform1i(gl.getUniformLocation(program, 'uShapeTex'), 6)
+  gl.uniform1i(gl.getUniformLocation(program, 'uGradeCurve'), 8) // GP2 change 15 (units 0-7 are taken; 7 = the supersample picture)
   const shapeTex = new Map<GlassView, { tex: WebGLTexture | null; version: number }>()
+  // GP2 change 15: a grade's grey curve as a 256 x 1 texture (values 0-1), cached by the grade's name.
+  const gradeCurves = new Map<string, WebGLTexture | null>()
+  const gradeCurve = (g: { name: string; points: number[][] }) => {
+    const key = `${g.name}|${g.points.length}`
+    let t = gradeCurves.get(key)
+    if (t === undefined) {
+      const table = new Float32Array(256)
+      const pts = g.points
+      for (let i = 0; i < 256; i++) {
+        let k = 0
+        while (k < pts.length - 2 && i > pts[k + 1][0]) k++
+        const [x0, y0] = pts[k]
+        const [x1, y1] = pts[Math.min(k + 1, pts.length - 1)]
+        const f = x1 === x0 ? 0 : Math.max(0, Math.min(1, (i - x0) / (x1 - x0)))
+        table[i] = (y0 + (y1 - y0) * f) / 255
+      }
+      t = fieldTexture(table, 256, 1)
+      gradeCurves.set(key, t)
+    }
+    return t
+  }
   const fieldTexture = (data: Float32Array | null, w: number, h: number, tex?: WebGLTexture | null) => {
     const t = tex ?? gl.createTexture()
     gl.bindTexture(gl.TEXTURE_2D, t)
@@ -2504,6 +2585,95 @@ function createEngine(): GlassEngine | null {
     ssPic.w = tw
     ssPic.h = th
     return !ssPic.broken
+  }
+  // GP2 change 16: the live-layer compositor (COMPOSE), made when first asked for; null = it can't be.
+  type Composer = { program: WebGLProgram; fbo: WebGLFramebuffer; at: Record<string, WebGLUniformLocation | null> }
+  let composer: Composer | null | undefined
+  const composerOf = () => {
+    if (composer !== undefined) return composer
+    composer = null
+    const shader = compile(gl.FRAGMENT_SHADER, COMPOSE)
+    const p = gl.createProgram()
+    const fbo = gl.createFramebuffer()
+    if (!shader || !p || !fbo) return null
+    gl.attachShader(p, vs)
+    gl.attachShader(p, shader)
+    gl.bindAttribLocation(p, attr, 'a')
+    gl.linkProgram(p)
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+      console.warn('[liquid-glass] live compositor failed to compile', gl.getShaderInfoLog(shader))
+      return null
+    }
+    gl.useProgram(p)
+    gl.uniform1i(gl.getUniformLocation(p, 'uSrc'), 9)
+    const at: Composer['at'] = {}
+    for (const n of ['uDst', 'uUv', 'uClip', 'uRad', 'uAlpha', 'uH']) at[n] = gl.getUniformLocation(p, n)
+    gl.useProgram(program)
+    return (composer = { program: p, fbo, at })
+  }
+  /** Each live source's texture, re-uploaded when its version changes. */
+  const sourceTex = new WeakMap<object, { tex: WebGLTexture | null; version: number }>()
+  const sourceTexOf = (src: TexImageSource, version: number) => {
+    let e = sourceTex.get(src as object)
+    gl.activeTexture(gl.TEXTURE9)
+    if (!e) {
+      const tex = gl.createTexture()
+      gl.bindTexture(gl.TEXTURE_2D, tex)
+      filters(false)
+      sourceTex.set(src as object, (e = { tex, version: NaN }))
+    } else gl.bindTexture(gl.TEXTURE_2D, e.tex)
+    if (e.version !== version) {
+      try {
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src)
+        e.version = version
+      } catch {
+        /* a source WebGL may not read (cross-origin): left as it was */
+      }
+    }
+    return e.tex
+  }
+  /**
+   * Composites the static backdrop (p.base) and the live layers into p.back (w x h px, the canvas
+   * being `cssW` CSS px wide), then builds its mip levels. All on the GPU.
+   */
+  const composeLive = (p: Painted, live: LiveLayer[], w: number, h: number, cssW: number) => {
+    const c = composer
+    if (!c || !p.base?.tex) return false
+    gl.activeTexture(gl.TEXTURE0)
+    room(p.back, w, h, true)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, c.fbo)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, p.back.tex, 0)
+    gl.viewport(0, 0, w, h)
+    gl.disable(gl.SCISSOR_TEST)
+    gl.useProgram(c.program)
+    const k = w / Math.max(1, cssW)
+    const draw = (tex: WebGLTexture | null, l: Pick<LiveLayer, 'dst' | 'uv' | 'clip' | 'alpha'>, scaled: boolean) => {
+      gl.activeTexture(gl.TEXTURE9)
+      gl.bindTexture(gl.TEXTURE_2D, tex)
+      const f = scaled ? k : 1
+      const d = l.dst
+      const uv = l.uv ?? { u0: 0, v0: 0, u1: 1, v1: 1 }
+      const cl = l.clip ?? { x: -1e5, y: -1e5, w: 2e5, h: 2e5, r: 0 }
+      gl.uniform4f(c.at.uDst, d.x * f, d.y * f, d.w * f, d.h * f)
+      gl.uniform4f(c.at.uUv, uv.u0, uv.v0, uv.u1, uv.v1)
+      gl.uniform4f(c.at.uClip, cl.x * f, cl.y * f, cl.w * f, cl.h * f)
+      gl.uniform1f(c.at.uRad, Math.min(cl.r * f, (cl.w * f) / 2, (cl.h * f) / 2))
+      gl.uniform1f(c.at.uAlpha, l.alpha ?? 1)
+      gl.uniform1f(c.at.uH, h)
+      gl.drawArrays(gl.TRIANGLES, 0, 3)
+    }
+    // the static backdrop, as it is (the base texture is as big as the back one)
+    draw(p.base.tex, { dst: { x: 0, y: 0, w, h } }, false)
+    gl.enable(gl.BLEND)
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
+    for (const l of live) draw(sourceTexOf(l.source, l.version), l, true)
+    gl.disable(gl.BLEND)
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null)
+    gl.useProgram(program)
+    gl.activeTexture(gl.TEXTURE0)
+    gl.bindTexture(gl.TEXTURE_2D, p.back.tex)
+    gl.generateMipmap(gl.TEXTURE_2D)
+    return true
   }
   /** The resolve program, made when first asked for; null = it could not be made (the browser shrinks the picture instead). */
   let resolver: { program: WebGLProgram; n: WebGLUniformLocation | null } | null | undefined
@@ -3199,6 +3369,9 @@ function createEngine(): GlassEngine | null {
     const skip = backSkipOf(m, dpr)
     /** What of the page's picture the glass reads (`refraction.part`): null = all of it. */
     const part = r?.part ? partOf(v, m, dpr, devW, devH, skip) : null
+    // GP2 change 16: live layers over the backdrop (composited on the GPU below)
+    const liveLayers = r?.live ? r.live() : null
+    const liveOn = !!(liveLayers && liveLayers.length && composerOf())
     if (r) {
       p = painted.get(v)
       if (!p) painted.set(v, (p = { back: { tex: null, w: 0, h: 0 }, front: { tex: null, w: 0, h: 0 }, w: 0, h: 0, skip: 0, at: 0, held: null, near: -Infinity }))
@@ -3208,7 +3381,7 @@ function createEngine(): GlassEngine | null {
       const held = holds(p.held, part)
       if (pointer.active && Math.abs(pointer.x - m.screenX) <= m.width / 2 + POINTER_NEAR.reach && Math.abs(pointer.y - m.screenY) <= m.height / 2 + POINTER_NEAR.reach) p.near = now
       const away = lightOnly && now - p.near > POINTER_NEAR.after
-      fresh = !repaint && sized && held && (kept || away || now - p.at < REPAINT_EVERY)
+      fresh = !repaint && sized && held && (kept || away || now - p.at < REPAINT_EVERY) && !(liveOn && !p.base?.tex)
       if (!fresh) {
         // The page's picture, smaller where the frost never reads it at full size (BACK_SKIP),
         // and fitted to its canvas, so that it covers the glass's canvas exactly as before.
@@ -3226,7 +3399,7 @@ function createEngine(): GlassEngine | null {
         }
         // A painter that says nothing changed keeps the textures it already has.
         const tPaint = perf.on ? performance.now() : 0 // GP2 change 14
-        fresh = r.paint(l.back.ctx!, (l.front ?? front).ctx!) === false && sized && held
+        fresh = r.paint(l.back.ctx!, (l.front ?? front).ctx!) === false && sized && held && !(liveOn && !p.base?.tex)
         if (perf.on) perfAdd('paint', tPaint)
         if (!fresh) {
           layers = l
@@ -3382,6 +3555,11 @@ function createEngine(): GlassEngine | null {
     set('uBlurShift', Math.log2(Math.max((unit * dpr) / 2.27, 1e-3)))
     set('uFrost', r?.frost ?? 0)
     set('uBackSkip', skip)
+    // GP2 change 16: (not a real uniform) makes a frame whose live layers changed differ from the last
+    if (liveOn && liveLayers) set('uLiveTick', liveLayers.reduce((a, l) => a + l.version, 0))
+    // GP2 change 15
+    if (m.grade?.points?.length) set('uGrade', 1, m.grade.chroma ?? 1, (m.grade.max ?? 255) / 255)
+    else set('uGrade', 0, 1, 1)
     set('uFrostBlur', Math.max(0, r?.blur ?? 0) / unit)
     set('uFrostMix', clamp(r?.blurMix ?? 1))
     // Radial bend: a share of the viewport per axis, as the SVG card's map was.
@@ -3580,7 +3758,18 @@ function createEngine(): GlassEngine | null {
     // What lies beneath, what rides on top and what surrounds the glass: the pictures taken on
     // this frame are uploaded, the others are the ones this view already has.
     gl.activeTexture(gl.TEXTURE0)
-    if (p && layers) p.held = upload(p.back, layers.back.canvas, true, part)
+    if (p && liveOn && liveLayers) {
+      // GP2 change 16: the painted backdrop is the base; the live layers go over it on the GPU
+      if (layers) {
+        p.base ??= { tex: null, w: 0, h: 0 }
+        upload(p.base, layers.back.canvas, false)
+        p.held = null
+      }
+      const bw = p.base?.w || 0
+      const bh = p.base?.h || 0
+      if (!(bw && bh && composeLive(p, liveLayers, bw, bh, m.width))) gl.bindTexture(gl.TEXTURE_2D, p.back.tex ?? blank.back)
+      gl.viewport(0, 0, devW, devH)
+    } else if (p && layers) p.held = upload(p.back, layers.back.canvas, true, part)
     else gl.bindTexture(gl.TEXTURE_2D, p?.back.tex ?? blank.back)
     gl.activeTexture(gl.TEXTURE1)
     if (p && layers?.front && fronted) upload(p.front, layers.front.canvas, false)
@@ -3613,6 +3802,12 @@ function createEngine(): GlassEngine | null {
           shapeTex.set(v, (st = { tex, version: sf.version }))
         } else gl.bindTexture(gl.TEXTURE_2D, st.tex)
       } else gl.bindTexture(gl.TEXTURE_2D, blankShape)
+      gl.activeTexture(gl.TEXTURE2)
+    }
+    // GP2 change 15: the material grade's curve (one texture per grade, made once)
+    if (m.grade?.points?.length) {
+      gl.activeTexture(gl.TEXTURE8)
+      gl.bindTexture(gl.TEXTURE_2D, gradeCurve(m.grade))
       gl.activeTexture(gl.TEXTURE2)
     }
     send()
@@ -3800,7 +3995,10 @@ function createEngine(): GlassEngine | null {
           if (a) walked = fading = a.due = true
         }
       }
-      if (moving || glowing || v.dirty || again || relight || fading) {
+      // GP2 change 16: a live layer has a new frame (composited, nothing repainted)
+      const live = v.live === true
+      v.live = false
+      if (moving || glowing || v.dirty || again || relight || fading || live) {
         // Nothing but that fade: the page's picture is not read again for it.
         const kept = !(moving || glowing || v.dirty || again || relight)
         const refresh = v.dirty

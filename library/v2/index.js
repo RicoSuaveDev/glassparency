@@ -194,3 +194,12 @@ export {
 export function setGlassCaptureEngine(kind) {
   return import('./engine/pagePicture.js').then((m) => m.setGlassCaptureEngine(kind));
 }
+// 2.1: where material grades run: 'gpu' (default, in the glass shader) or 'cpu' (2.0's way).
+export function setGlassGradeMode(mode) {
+  return import('./engine/pagePicture.js').then((m) => m.setGlassGradeMode(mode));
+}
+// 2.1: live layers (a <video> / <canvas> behind glass, with the capture engine): 'gpu' (default,
+// composited as textures) or 'cpu' (drawn into the 2D backdrop every frame).
+export function setGlassLiveMode(mode) {
+  return import('./engine/pagePicture.js').then((m) => m.setGlassLiveMode(mode));
+}

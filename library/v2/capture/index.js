@@ -38,6 +38,7 @@
  */
 import { scan } from './walker.js';
 import { createPainter } from './paint.js';
+import { fitPlacement } from './css.js';
 
 const DEFAULTS = {
   root: null, // default document.body
@@ -163,6 +164,23 @@ export function createCapture(options = {}) {
       /** Draws what is behind the target with viewport point (box.left, box.top) at the context origin. */
       draw(ctx, box) {
         return drawRegion(region, ctx, box);
+      },
+      /** Draws only the static layers under the first live one (the rest: gpuLayers). */
+      drawBase(ctx, box) {
+        return drawRegion(region, ctx, box, true);
+      },
+      /**
+       * Everything above drawBase as layers for a GPU compositor, in CSS px from (box.left, box.top):
+       * live media as { source, version, dst, uv, clip, alpha }, static layers above them as canvases.
+       * null when a live part can't be handed over that way (a transform, a clip-path, a group).
+       */
+      gpuLayers(box) {
+        return gpuLayersOf(region, box);
+      },
+      /** key() without the live frames: changes when drawBase() would draw something different. */
+      keyStatic() {
+        const [dx, dy] = shiftOf(region);
+        return `${region.version}:${dx.toFixed(2)}:${dy.toFixed(2)}`;
       },
       /** A string that changes whenever draw() would draw something different. */
       key() {
@@ -317,7 +335,62 @@ export function createCapture(options = {}) {
     r.stats = { items: items.length, segments: segs.length, paintMs: performance.now() - t0 };
   }
 
-  function drawRegion(r, ctx, box) {
+  function gpuLayersOf(r, box) {
+    if (!r.area || !r.live) return null;
+    const [dx, dy] = shiftOf(r);
+    const a = r.area;
+    const out = [];
+    let above = false;
+    for (const s of r.segments) {
+      if (s.live) {
+        above = true;
+        if (s.items.length !== 1) return null;
+        const it = s.items[0];
+        if (it.M || it.clips.some((c) => c.shape || c.M)) return null;
+        const d = painter.drawable(it);
+        if (!d) continue;
+        const iw = d.videoWidth || d.naturalWidth || d.width;
+        const ih = d.videoHeight || d.naturalHeight || d.height;
+        if (!iw || !ih) continue;
+        const sx = (it.fixed ? 0 : dx) + box.left;
+        const sy = (it.fixed ? 0 : dy) + box.top;
+        const [fx, fy, fw, fh] = fitPlacement(it.fit, it.opos, iw, ih, it.w, it.h);
+        const x0 = it.x + fx;
+        const y0 = it.y + fy;
+        const cx0 = Math.max(x0, it.x);
+        const cy0 = Math.max(y0, it.y);
+        const cx1 = Math.min(x0 + fw, it.x + it.w);
+        const cy1 = Math.min(y0 + fh, it.y + it.h);
+        if (cx1 <= cx0 || cy1 <= cy0) continue;
+        // One rounded clip: the box ∩ every overflow clip, with the largest corner among them.
+        let c0x = it.box.x;
+        let c0y = it.box.y;
+        let c1x = it.box.x + it.box.w;
+        let c1y = it.box.y + it.box.h;
+        let rad = it.radii ? it.radii[0][0] : 0;
+        for (const c of it.clips) {
+          c0x = Math.max(c0x, c.x);
+          c0y = Math.max(c0y, c.y);
+          c1x = Math.min(c1x, c.x + c.w);
+          c1y = Math.min(c1y, c.y + c.h);
+          if (c.r) rad = Math.max(rad, c.r[0][0]);
+        }
+        out.push({
+          source: d,
+          version: r.frame,
+          dst: { x: cx0 - sx, y: cy0 - sy, w: cx1 - cx0, h: cy1 - cy0 },
+          uv: { u0: (cx0 - x0) / fw, v0: (cy0 - y0) / fh, u1: (cx1 - x0) / fw, v1: (cy1 - y0) / fh },
+          clip: { x: c0x - sx, y: c0y - sy, w: c1x - c0x, h: c1y - c0y, r: rad },
+          alpha: it.alpha,
+        });
+      } else if (above && s.canvas) {
+        out.push({ source: s.canvas, version: r.version, dst: { x: a.x0 - dx - box.left, y: a.y0 - dy - box.top, w: a.x1 - a.x0, h: a.y1 - a.y0 } });
+      }
+    }
+    return out;
+  }
+
+  function drawRegion(r, ctx, box, baseOnly = false) {
     if (opt.sync) {
       const rect = r.el.getBoundingClientRect();
       r.rect = rect;
@@ -331,6 +404,7 @@ export function createCapture(options = {}) {
     const w = a.x1 - a.x0;
     const h = a.y1 - a.y0;
     for (const s of r.segments) {
+      if (baseOnly && s.live) break;
       if (s.live) painter.paint(ctx, s.items, box.left + (s.fixed ? 0 : dx), box.top + (s.fixed ? 0 : dy), r.scale || 1);
       else if (s.canvas) ctx.drawImage(s.canvas, x, y, w, h);
     }
