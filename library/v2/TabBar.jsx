@@ -303,7 +303,10 @@ export const GlassTabBar = forwardRef(function GlassTabBar(
   // Bar strength (Selection look, look.barStrength 0–1, default 1): how much of the bar's glass
   // the knob shows under its frost (drawBarGlass; 0 = the page only, as before 2026-12-25).
   const SEL_BAR = Math.max(0, Math.min(1, selLook.barStrength ?? 1));
-  const selGlass = useGlassHost(sel, { ...seeThrough(selShape, SEL_SEE), under: (ctx, box) => drawBarGlass(ctx, box, SEL_BAR) }, [dark]);
+  const selUnder = (ctx, box) => drawBarGlass(ctx, box, SEL_BAR);
+  // What it draws (engine GP2 change 18, a sliding backdrop): the bar's glass as last drawn, where it is against the pill.
+  selUnder.key = () => barGlassKey(sel.current, SEL_BAR);
+  const selGlass = useGlassHost(sel, { ...seeThrough(selShape, SEL_SEE), under: selUnder }, [dark]);
   // A second glass on the same knob: the clear lens, shown while lifted. It
   // refracts the BAR (its drawn glass, icons and labels — paintBar below),
   // not only the page: the page picture leaves glass out (user, 2026-12-11:
@@ -534,6 +537,15 @@ export const GlassTabBar = forwardRef(function GlassTabBar(
    * glass that should show the bar through it draws it in here: the lifted lens (paintBar) and
    * the frosted knob (user 2026-12-25: it showed only the page).
    */
+  /** drawBarGlass's key for glass `over` (see selUnder.key): changes when the bar's glass is drawn again, moves against it or is lifted. */
+  const barGlassKey = (over, strength) => {
+    const host = bar.current;
+    const glass = host?.querySelector(':scope > canvas');
+    if (!glass || !over) return 'none';
+    const gr = glass.getBoundingClientRect();
+    const or = over.getBoundingClientRect();
+    return `${glass.glassFrames ?? -1}:${Math.round((gr.left - or.left) * 4)},${Math.round((gr.top - or.top) * 4)},${glass.width},${glass.height}:${glass.style.filter}:${strength}:${motion.current.lift.toFixed(3)}:${LENS_TUNE.noBar ? 1 : 0}`;
+  };
   const drawBarGlass = (ctx, box, strength) => {
     const host = bar.current;
     const glass = host?.querySelector(':scope > canvas');

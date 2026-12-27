@@ -168,3 +168,17 @@ iPhone simulator (bench.html, n=12, before → after): scroll 484 → 216 MB upl
 
 Left: a hitch when many glass come into view at once (each is walked and painted for the first time on the same frame); the scroll scenario still repaints about 1 frame in 10 per glass.
 
+## 9. The glass froze on iOS while scrolling: scroll events (December 27, 2026)
+
+After section 8 the user's iPhone recording still showed the tab bar's backdrop "1-2 frames behind". Measured from the recording (60 fps, the tab bar tracked frame by frame, the photo inside it compared with the unobstructed photo): the picture inside the glass **froze and rode along with the bar for 4-5 frames, then jumped**. Measured on the iPhone simulator during a flick: the page moved on 64 animation frames, **30 scroll events** came, **44 moving frames had none**. The engine redrew only when a scroll event woke it.
+
+Audit of everything between a scroll and a pixel: the 1.5 quality governor (legacy/quality.js) is not used by the 2.0 engine; REPAINT_EVERY (120 ms) applies only when nothing but the pointer light moved; the rim-mirror timers (AROUND_EVERY 400 ms, AROUND_WAIT 2 s) never run (no glass sets GlassLens.reflection); the glass canvas is drawn at 2x at most (shownDpr); nothing else depends on the device.
+
+- **GP2 change 19, scroll watch:** once a scroll is heard, the window's scroll position and every box heard scrolling are read on each frame; any that moved repaints the glass; the watch ends 8 still frames later.
+- **GP2 change 20, image backdrops on the GPU:** when the background pass is images (global.backgroundImage, [data-glass-backdrop] <img> / <video> / <canvas> or CSS background pictures and colours), the window's half of a split backdrop is those images as layers: each uploaded once (a video per frame), placed and clipped on the GPU on every frame (`refraction.slide().winLayers`, composited into the window texture). The showcase tiles' photo is fixed to the window but clipped to a tile that scrolls: before, the window texture was painted and uploaded on every scroll frame (416 uploads in a 3 s flick); now none.
+- The tab bar's selection pill (it paints the bar's glass under it) says what it draws (`under.key`, the bar canvas's `glassFrames`), so it repaints at the capture's density.
+
+iPhone simulator, showcase flick (3 s): engine frames 65 → 151 (every frame the page moves), engine 11 → 3.8 ms per frame (median 1 ms), window uploads 416 → 0. bench.html scroll: 54 fps, 163 engine frames in 3 s (was 119). Capture lab 26/26 in Chrome, Firefox and iOS Safari.
+
+Left: what iOS itself adds (the page scrolls on another thread; the glass is drawn from the scroll position the page last reported), and the hitch when many glass come into view at once.
+

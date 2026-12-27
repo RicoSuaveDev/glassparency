@@ -432,6 +432,9 @@ export function slideOf(host, grade, how = {}) {
   if (captureEngine !== 'walker' || walkerFailed || !release) return null;
   // Background only (options.picture false): what is fixed to the window, and the backdrops where they are in it.
   if (how.picture === false) {
+    // (images only: composited on the GPU wherever they are, nothing painted)
+    const layers = how.under ? null : windowLayersOf(grade);
+    if (layers) return { key: 'none', winLayers: layers, anchor: 'split', density: Math.min(window.devicePixelRatio || 1, 2) };
     const windowed = windowedBackdrop();
     const w = windowKeyOf(grade, !windowed);
     return { key: `${w.key}:${how.under ?? ''}`, anchor: how.under ? 'mixed' : windowed ? 'window' : 'page', density: Math.min(window.devicePixelRatio || 1, 2) };
@@ -449,6 +452,11 @@ export function slideOf(host, grade, how = {}) {
   // An opaque region hides all of that: only the page shows.
   if (r.opaque) return { key: pageKey, anchor: 'page', density: r.scale || 2 };
   const windowed = windowedBackdrop();
+  // The background pass is images: the page slides, the images are composited on the GPU.
+  if (!r.hasFixed && (windowed || backdropsOf().length)) {
+    const layers = windowLayersOf(grade);
+    if (layers) return { key: pageKey, winLayers: layers, anchor: 'split', density: r.scale || 2 };
+  }
   // Nothing fixed to the window: one texture, slid with the page (the backdrop elements keyed where they are on it).
   if (!windowed && !r.hasFixed) return { key: `${pageKey}:${windowKeyOf(grade, true).key}`, anchor: 'page', density: r.scale || 2 };
   const win = windowKeyOf(grade).key;
@@ -456,6 +464,107 @@ export function slideOf(host, grade, how = {}) {
   if (r.hasFixed) return { key: `${pageKey}:${win}`, anchor: 'mixed', density: r.scale || 2 };
   // The page over the window's background: two textures.
   return { key: pageKey, winKey: win, anchor: 'split', density: r.scale || 2 };
+}
+
+/**
+ * 2.1 (engine GP2 change 20): the background pass as images the GPU composites, when that is all it
+ * is: global.backgroundImage and [data-glass-backdrop] <img> / <video> / <canvas> elements, each
+ * where it is now, cut to its element and its clipping parent. Each image is uploaded once (a video
+ * or a canvas once per frame) and placed on every frame the glass is drawn, so nothing is painted
+ * or uploaded when the glass or the page moves, whatever is fixed or clipped to what. null when
+ * any of it is something else (a theme, a colour or CSS background, a CPU grade): it is painted.
+ * Returns the layers for a canvas whose top-left is at `box` (window CSS px).
+ */
+function windowLayersOf(grade) {
+  if (grade) return null;
+  const g = legacyGlobal?.() || {};
+  if (g.background && g.background !== 'auto') return null;
+  for (const el of backdropsOf()) {
+    if (!el.isConnected) continue;
+    // (a CSS gradient can't be a texture: painted)
+    if (!(el instanceof HTMLImageElement || el instanceof HTMLVideoElement || el instanceof HTMLCanvasElement) && /gradient\(/.test(getComputedStyle(el).backgroundImage)) return null;
+  }
+  return (box) => {
+    const out = [];
+    if (g.backgroundImage) {
+      const e = imageOf(g.backgroundImage);
+      if (e) {
+        const p = placeImage(e.img.naturalWidth, e.img.naturalHeight, window.innerWidth, window.innerHeight, 'cover', '50% 50%');
+        out.push({ source: e.img, version: 1, dst: { x: p.x - box.left, y: p.y - box.top, w: p.w, h: p.h } });
+      }
+    }
+    for (const el of backdropsOf()) {
+      if (!el.isConnected || !drawable(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) continue;
+      const media = el instanceof HTMLImageElement || el instanceof HTMLVideoElement || el instanceof HTMLCanvasElement;
+      const iw = media ? el.videoWidth || el.naturalWidth || el.width : 1;
+      const ih = media ? el.videoHeight || el.naturalHeight || el.height : 1;
+      if (!iw || !ih) continue;
+      // (cut to the element, and to its clipping parent with that one's corner radius)
+      let c0x = r.left;
+      let c0y = r.top;
+      let c1x = r.right;
+      let c1y = r.bottom;
+      let rad = 0;
+      const clipEl = clipOf(el);
+      if (clipEl) {
+        const cr = clipEl.getBoundingClientRect();
+        c0x = Math.max(c0x, cr.left);
+        c0y = Math.max(c0y, cr.top);
+        c1x = Math.min(c1x, cr.right);
+        c1y = Math.min(c1y, cr.bottom);
+        if (c1x <= c0x || c1y <= c0y) continue;
+        rad = Math.min(cr.width / 2, cr.height / 2, parseFloat(getComputedStyle(clipEl).borderTopLeftRadius) || 0);
+      }
+      const clip = { x: c0x - box.left, y: c0y - box.top, w: c1x - c0x, h: c1y - c0y, r: rad };
+      const cs = getComputedStyle(el);
+      if (!media) {
+        // An element's CSS background: its colour, then its picture (laid out against the window
+        // with background-attachment: fixed, as drawBackdrop does)
+        const bg = cs.backgroundColor;
+        if (bg && bg !== 'transparent' && !/rgba\([^)]*,\s*0\)$/.test(bg)) out.push({ source: colourOf(bg), version: 1, dst: { x: r.left - box.left, y: r.top - box.top, w: r.width, h: r.height }, clip });
+        const url = urlOf(cs.backgroundImage);
+        const e = url ? imageOf(url) : null;
+        if (e) {
+          const fixed = /^fixed/.test(cs.backgroundAttachment);
+          const p = fixed
+            ? placeImage(e.img.naturalWidth, e.img.naturalHeight, window.innerWidth, window.innerHeight, cs.backgroundSize, cs.backgroundPosition)
+            : placeImage(e.img.naturalWidth, e.img.naturalHeight, r.width, r.height, cs.backgroundSize, cs.backgroundPosition);
+          const ox = fixed ? 0 : r.left;
+          const oy = fixed ? 0 : r.top;
+          out.push({ source: e.img, version: 1, dst: { x: ox + p.x - box.left, y: oy + p.y - box.top, w: p.w, h: p.h }, clip });
+        }
+        continue;
+      }
+      const fit = cs.objectFit === 'cover' || cs.objectFit === 'contain' ? cs.objectFit : `${r.width}px ${r.height}px`;
+      const p = placeImage(iw, ih, r.width, r.height, fit, cs.objectPosition);
+      const source = el instanceof HTMLImageElement ? imageOf(el.currentSrc)?.img : el;
+      if (!source) continue;
+      out.push({
+        source,
+        version: el instanceof HTMLImageElement ? 1 : liveFrame,
+        dst: { x: r.left + p.x - box.left, y: r.top + p.y - box.top, w: p.w, h: p.h },
+        clip,
+      });
+    }
+    return out;
+  };
+}
+
+/** A 1 x 1 canvas of a CSS colour, as a layer's source (windowLayersOf). */
+const colours = new Map();
+function colourOf(css) {
+  let c = colours.get(css);
+  if (!c) {
+    c = document.createElement('canvas');
+    c.width = c.height = 1;
+    const x = c.getContext('2d');
+    x.fillStyle = css;
+    x.fillRect(0, 0, 1, 1);
+    colours.set(css, c);
+  }
+  return c;
 }
 
 /** A 2D context that draws nothing: drawBackdrop's key without its drawing (windowKeyOf). */

@@ -199,11 +199,13 @@ export type GlassLens = {
      * the texture instead of painting and uploading the picture again. `split` (with `winKey`):
      * what scrolls with the page and what stays in the window are painted apart (paint's `layer`),
      * each into a texture that slides its own way, and composited on the GPU. `origin`: where the
-     * canvas's top-left is in the window (CSS px) as the picture is painted, without a CSS scale
+     * canvas's top-left is in the window (CSS px) as the picture is painted (GP2 change 20:
+     * `winLayers` instead of `winKey`: the window's half is images, given as layers for a canvas at
+     * `box` and composited on the GPU on every frame the glass is drawn, never painted), without a CSS scale
      * on it; omitted, its bounding box is read (and a canvas shown scaled is not slid). null = not now.
      * Not with `part`, `live` layers, a front layer or a glass scaled on screen.
      */
-    slide?: () => { key: string; anchor: 'page' | 'window' | 'mixed' | 'split'; density?: number; winKey?: string; origin?: { x: number; y: number } } | null
+    slide?: () => { key: string; anchor: 'page' | 'window' | 'mixed' | 'split'; density?: number; winKey?: string; winLayers?: (box: { left: number; top: number }) => LiveLayer[]; origin?: { x: number; y: number } } | null
     refract: number
     magnify: number
     dispersion: number
@@ -2734,14 +2736,21 @@ function createEngine(): GlassEngine | null {
    * Composites the static backdrop (p.base) and the live layers into p.back (w x h px, the canvas
    * being `cssW` CSS px wide), then builds its mip levels. All on the GPU.
    */
-  const composeLive = (p: Painted, live: LiveLayer[], w: number, h: number, cssW: number, baseUv?: LiveLayer['uv']) => {
-    const c = composer
-    if (!c || !p.base?.tex) return false
-    gl.activeTexture(gl.TEXTURE0)
-    room(p.back, w, h, true)
+  const composeLive = (p: Painted, live: LiveLayer[], w: number, h: number, cssW: number, baseUv?: LiveLayer['uv']) =>
+    !!p.base?.tex && composeInto(p.back, gl.TEXTURE0, live, w, h, cssW, p.base.tex, baseUv)
+  /** GP2 change 20: composites layers (over `base`, or over nothing) into `target` on texture unit `unit`, then builds its mips. */
+  const composeInto = (target: Picture, unit: number, live: LiveLayer[], w: number, h: number, cssW: number, base: WebGLTexture | null, baseUv?: LiveLayer['uv']) => {
+    const c = composerOf()
+    if (!c) return false
+    gl.activeTexture(unit)
+    room(target, w, h, true)
     gl.bindFramebuffer(gl.FRAMEBUFFER, c.fbo)
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, p.back.tex, 0)
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, target.tex, 0)
     gl.viewport(0, 0, w, h)
+    if (!base) {
+      gl.clearColor(0, 0, 0, 0)
+      gl.clear(gl.COLOR_BUFFER_BIT)
+    }
     gl.disable(gl.SCISSOR_TEST)
     gl.useProgram(c.program)
     const k = w / Math.max(1, cssW)
@@ -2762,15 +2771,15 @@ function createEngine(): GlassEngine | null {
     }
     // the static backdrop, as it is (the base texture is as big as the back one), or the part of
     // a sliding one (GP2 change 18) the canvas is over now
-    draw(p.base.tex, { dst: { x: 0, y: 0, w, h }, uv: baseUv }, false)
+    if (base) draw(base, { dst: { x: 0, y: 0, w, h }, uv: baseUv }, false)
     gl.enable(gl.BLEND)
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA)
     for (const l of live) draw(sourceTexOf(l.source, l.version), l, true)
     gl.disable(gl.BLEND)
     gl.bindFramebuffer(gl.FRAMEBUFFER, null)
     gl.useProgram(program)
-    gl.activeTexture(gl.TEXTURE0)
-    gl.bindTexture(gl.TEXTURE_2D, p.back.tex)
+    gl.activeTexture(unit)
+    gl.bindTexture(gl.TEXTURE_2D, target.tex)
     gl.generateMipmap(gl.TEXTURE_2D)
     return true
   }
@@ -3480,6 +3489,8 @@ function createEngine(): GlassEngine | null {
     let winX = 0
     let winY = 0
     let winPaint = false
+    /** GP2 change 20: the window's half as image layers the GPU composites on this frame (null = none). */
+    let winLive: LiveLayer[] | null = null
     /** The canvas's size in CSS px on this frame (a sliding backdrop reads that much of its texture). */
     const curW = devW / dpr
     const curH = devH / dpr
@@ -3500,7 +3511,7 @@ function createEngine(): GlassEngine | null {
         const sy = window.scrollY
         // Split: what scrolls with the page and what stays in the window are two textures, each
         // sliding its own way (composited in backdrop()).
-        const split = slide.anchor === 'split' && slide.winKey !== undefined
+        const split = slide.anchor === 'split' && (slide.winKey !== undefined || !!slide.winLayers)
         const mainAnchor = split ? 'page' : slide.anchor === 'split' ? 'mixed' : slide.anchor
         /** Where what lies behind is heading, in a frame that moves with it (a page that scrolls carries it along). */
         const track = (mv: Motion | undefined, paged: boolean): Motion => {
@@ -3576,7 +3587,12 @@ function createEngine(): GlassEngine | null {
         }
         // What stays in the window
         winPaint = false
-        if (split) {
+        winLive = null
+        if (split && slide.winLayers) {
+          // GP2 change 20: the window's half is images, composited where they are now
+          winLive = slide.winLayers(cr)
+          p.slw = null
+        } else if (split) {
           p.mvw = track(p.mvw, false)
           const w = check(p.slw, 'window', slide.winKey!)
           if (w.ok && !mainPainted) {
@@ -3804,7 +3820,15 @@ function createEngine(): GlassEngine | null {
       set('uBackRect', 0, 0, 1, 1)
     }
     const qw = q ? p?.slw : null
-    if (qw) {
+    if (q && winLive) {
+      // (composited into a texture the canvas's size; uWinTick is no real uniform: a frame whose
+      // layers moved or have a new frame differs from the last)
+      set('uWinOn', 1)
+      set('uWinRect', 0, 0, 1, 1)
+      let tick = 0
+      for (const l of winLive) tick += l.dst.x * 3.1 + l.dst.y * 7.3 + l.dst.w + l.dst.h * 1.7 + l.version * 13 + (l.clip ? l.clip.x * 5.9 + l.clip.y * 11.3 + l.clip.w + l.clip.h : 0)
+      set('uWinTick', tick, winLive.length, curW, curH)
+    } else if (qw) {
       set('uWinOn', 1)
       set('uWinRect', (qw.l - winX) / qw.tw, 1 - (curH - winY + qw.t) / qw.th, curW / qw.tw, curH / qw.th)
     } else {
@@ -4006,6 +4030,7 @@ function createEngine(): GlassEngine | null {
     }
     on.sent = sent.slice()
     drawnCount.set(v.canvas, (drawnCount.get(v.canvas) ?? 0) + 1) // GP2 change 18
+    ;(v.canvas as HTMLCanvasElement & { glassFrames?: number }).glassFrames = drawnCount.get(v.canvas) // (read without the engine: TabBar.jsx)
     // The shared GL canvas only grows; each view is drawn into its bottom-left corner.
     // (GP2 change 17: handed over, it is sized to each view exactly, just before it is drawn into.)
     const handed = bitmapMode && !!v.bitmap
@@ -4035,7 +4060,13 @@ function createEngine(): GlassEngine | null {
     else gl.bindTexture(gl.TEXTURE_2D, p?.back.tex ?? blank.back)
     // GP2 change 18: the window's texture of a split sliding backdrop
     gl.activeTexture(gl.TEXTURE10)
-    if (p?.slw && winPaint) upload((p.win ??= { tex: null, w: 0, h: 0 }), winLayer.canvas, true)
+    if (p?.sl && winLive) {
+      // GP2 change 20
+      const cw = Math.max(2, Math.ceil((curW * p.sl.bd) / 2 ** p.sl.skip))
+      const ch = Math.max(2, Math.ceil((curH * p.sl.bd) / 2 ** p.sl.skip))
+      if (!composeInto((p.win ??= { tex: null, w: 0, h: 0 }), gl.TEXTURE10, winLive, cw, ch, curW, null)) gl.bindTexture(gl.TEXTURE_2D, blank.back)
+      gl.viewport(0, 0, devW, devH)
+    } else if (p?.slw && winPaint) upload((p.win ??= { tex: null, w: 0, h: 0 }), winLayer.canvas, true)
     else gl.bindTexture(gl.TEXTURE_2D, (p?.slw && p.win?.tex) || blank.back)
     gl.activeTexture(gl.TEXTURE1)
     if (p && layers?.front && fronted) upload(p.front, layers.front.canvas, false)
@@ -4220,6 +4251,8 @@ function createEngine(): GlassEngine | null {
     busy = ranLast || running
     // Motion from outside the engine first: the glass it moves is measured and drawn after it, on this frame.
     if (stepDrivers(dt)) running = busy = true
+    // GP2 change 19: the page (or a box) scrolled since the last frame, heard or not
+    const polling = pollScroll()
     // Buttons melt into each other (COHESION): they are drawn after the rest, once every one has
     // been measured, so each melts into the others as they are on this frame.
     const melting = COHESION.on
@@ -4330,7 +4363,7 @@ function createEngine(): GlassEngine | null {
     }
     // A fade of the surroundings asks for the next frame and for nothing else: it is no motion on
     // the page, and no picture waits for it to end.
-    if (turning.size || waiting) wake()
+    if (turning.size || waiting || polling) wake()
     if (timed) gpuTimer.end(perfFrameEnd()) // GP2 change 14
   }
   const wake = () => {
@@ -4413,6 +4446,68 @@ function createEngine(): GlassEngine | null {
     },
     { passive: true, capture: true },
   )
+
+  /**
+   * GP2 change 19: scrolling is watched on every frame, not only when a scroll event comes. Safari
+   * on iOS sends far fewer scroll events than the page moves frames (measured on the iPhone
+   * simulator: the page moved on 64 frames of a flick, 30 scroll events, 44 moving frames had
+   * none), and glass woken only by the events stood still on those frames while the page went on
+   * under it: its picture froze for several frames, then jumped. Once a scroll is heard, the
+   * window's scroll position (and that of every box heard scrolling) is read on each frame; any
+   * that moved repaints the glass (as the scroll event does, attachGlass.js); the watch ends
+   * SCROLL_STILL frames after the last movement.
+   */
+  const SCROLL_STILL = 8
+  const scrollWatch = { on: false, x: 0, y: 0, still: 0, boxes: new Map<Element, [number, number]>() }
+  window.addEventListener(
+    'scroll',
+    (e) => {
+      const t = e.target
+      if (t instanceof Element && t !== document.documentElement && t !== document.body && !scrollWatch.boxes.has(t)) scrollWatch.boxes.set(t, [t.scrollLeft, t.scrollTop])
+      if (!scrollWatch.on) {
+        scrollWatch.on = true
+        scrollWatch.x = window.scrollX
+        scrollWatch.y = window.scrollY
+        scrollWatch.still = 0
+      }
+      wake()
+    },
+    { passive: true, capture: true },
+  )
+  /** Reads the scroll positions being watched; true while the watch goes on (another frame is wanted). */
+  function pollScroll() {
+    if (!scrollWatch.on) return false
+    let page = false
+    let box = false
+    if (window.scrollX !== scrollWatch.x || window.scrollY !== scrollWatch.y) {
+      page = true
+      scrollWatch.x = window.scrollX
+      scrollWatch.y = window.scrollY
+    }
+    for (const [el, at] of scrollWatch.boxes) {
+      if (!el.isConnected) {
+        scrollWatch.boxes.delete(el)
+        continue
+      }
+      if (el.scrollLeft !== at[0] || el.scrollTop !== at[1]) {
+        box = true
+        at[0] = el.scrollLeft
+        at[1] = el.scrollTop
+      }
+    }
+    if (page || box) {
+      scrollWatch.still = 0
+      for (const v of views) {
+        v.repaint = true
+        if (box) v.boxScrolled = true
+      }
+      return true
+    }
+    if (++scrollWatch.still < SCROLL_STILL) return true
+    scrollWatch.on = false
+    scrollWatch.boxes.clear()
+    return false
+  }
 
   window.addEventListener(
     'pointermove',

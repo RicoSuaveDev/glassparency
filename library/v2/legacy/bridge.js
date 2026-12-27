@@ -264,7 +264,7 @@ function underParent(el) {
     if (!c || !c.width) return 'none';
     const r = c.getBoundingClientRect();
     const h = el.getBoundingClientRect();
-    return `${engineCore?.getGlassEngine()?.drawn?.(c) ?? -1}:${Math.round((r.left - h.left) * 4)},${Math.round((r.top - h.top) * 4)},${c.width},${c.height}`;
+    return `${c.glassFrames ?? -1}:${Math.round((r.left - h.left) * 4)},${Math.round((r.top - h.top) * 4)},${c.width},${c.height}`;
   };
   return under;
 }
