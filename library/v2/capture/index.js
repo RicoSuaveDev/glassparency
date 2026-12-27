@@ -48,6 +48,7 @@ const DEFAULTS = {
   pageBackground: true,
   pageColor: null,
   fast: false,
+  ownedBy: null, // selector: a target never sees the inside of the nearest such ancestor of it (the control it belongs to)
   sync: true, // draw() captures first when its region is out of date (else it waits for the next frame)
   animatedEvery: 0, // ms between re-walks of a region with running CSS animations (0 = every frame)
   postProcess: null, // (canvas, region) => void, on each static layer after it is painted
@@ -332,7 +333,9 @@ export function createCapture(options = {}) {
   function build(r, all, scale, now) {
     const t0 = performance.now();
     const a = r.area;
-    const items = pruneGroups(all.filter((it) => intersects(it, a) && !(it.owners && it.owners.includes(r.el))));
+    // (and never the inside of the control it belongs to: a slider's lens leaves out the slider's own knob)
+    const own = opt.ownedBy ? r.el.parentElement?.closest(opt.ownedBy) : null;
+    const items = pruneGroups(all.filter((it) => intersects(it, a) && !(it.owners && it.owners.includes(r.el)) && !(own && it.el && own.contains(it.el))));
     // Cut at live items: static runs are painted once, live ones on every draw.
     const segs = segmentsOf(items);
     const old = r.segments.filter((s) => !s.live && s.canvas).map((s) => s.canvas);
