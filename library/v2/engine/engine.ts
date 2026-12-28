@@ -106,6 +106,11 @@ export type LiveLayer = {
   dst: { x: number; y: number; w: number; h: number }
   uv?: { u0: number; v0: number; u1: number; v1: number }
   clip?: { x: number; y: number; w: number; h: number; r: number }
+  /**
+   * GP2 change 26: a rounded box left OUT of the layer (the glass's own box, for glass kept in the
+   * page's picture: it must not refract its own resting picture), as the CPU self cut-out does.
+   */
+  hole?: { x: number; y: number; w: number; h: number; r: number }
   alpha?: number
   /**
    * GP2 change 23: the layer is fixed to the page (a captured band): it moves only as the page
@@ -1185,9 +1190,9 @@ const COMPOSE = `#version 300 es
 precision highp float;
 uniform sampler2D uSrc;
 uniform sampler2D uGradeCurve;
-uniform vec4 uDst, uUv, uClip;
+uniform vec4 uDst, uUv, uClip, uHole;
 uniform vec3 uGrade;
-uniform float uRad, uAlpha, uH;
+uniform float uRad, uAlpha, uH, uHoleRad;
 out vec4 o;
 void main() {
   vec2 p = vec2(gl_FragCoord.x, uH - gl_FragCoord.y);
@@ -1197,6 +1202,11 @@ void main() {
   vec2 q = abs(p - c) - (uClip.zw * 0.5 - vec2(uRad));
   float d = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uRad;
   float m = clamp(0.5 - d, 0.0, 1.0);
+  // GP2 change 26: the hole (none: an empty box far away)
+  vec2 hc = uHole.xy + uHole.zw * 0.5;
+  vec2 hq = abs(p - hc) - (uHole.zw * 0.5 - vec2(uHoleRad));
+  float hd = length(max(hq, 0.0)) + min(max(hq.x, hq.y), 0.0) - uHoleRad;
+  m *= 1.0 - clamp(0.5 - hd, 0.0, 1.0);
   // (sources are uploaded flipped: their top row at v = 1)
   vec2 uv = vec2(mix(uUv.x, uUv.z, t.x), 1.0 - mix(uUv.y, uUv.w, t.y));
   vec4 col = texture(uSrc, uv);
@@ -2792,7 +2802,7 @@ function createEngine(): GlassEngine | null {
     gl.uniform1i(gl.getUniformLocation(p, 'uSrc'), 9)
     gl.uniform1i(gl.getUniformLocation(p, 'uGradeCurve'), 8) // GP2 change 25 (the main program's curve unit)
     const at: Composer['at'] = {}
-    for (const n of ['uDst', 'uUv', 'uClip', 'uRad', 'uAlpha', 'uH', 'uGrade']) at[n] = gl.getUniformLocation(p, n)
+    for (const n of ['uDst', 'uUv', 'uClip', 'uRad', 'uAlpha', 'uH', 'uGrade', 'uHole', 'uHoleRad']) at[n] = gl.getUniformLocation(p, n)
     gl.useProgram(program)
     return (composer = { program: p, fbo, at })
   }
@@ -2868,7 +2878,7 @@ function createEngine(): GlassEngine | null {
     gl.useProgram(c.program)
     gl.uniform3f(c.at.uGrade, 0, 1, 1) // (the base as it is; GP2 change 25: `grade` on the layers)
     const k = w / Math.max(1, cssW)
-    const draw = (tex: WebGLTexture | null, l: Pick<LiveLayer, 'dst' | 'uv' | 'clip' | 'alpha'>, scaled: boolean) => {
+    const draw = (tex: WebGLTexture | null, l: Pick<LiveLayer, 'dst' | 'uv' | 'clip' | 'alpha' | 'hole'>, scaled: boolean) => {
       gl.activeTexture(gl.TEXTURE9)
       gl.bindTexture(gl.TEXTURE_2D, tex)
       const f = scaled ? k : 1
@@ -2879,6 +2889,9 @@ function createEngine(): GlassEngine | null {
       gl.uniform4f(c.at.uUv, uv.u0, uv.v0, uv.u1, uv.v1)
       gl.uniform4f(c.at.uClip, cl.x * f, cl.y * f, cl.w * f, cl.h * f)
       gl.uniform1f(c.at.uRad, Math.min(cl.r * f, (cl.w * f) / 2, (cl.h * f) / 2))
+      const ho = l.hole ?? { x: -1e5, y: -1e5, w: 0, h: 0, r: 0 }
+      gl.uniform4f(c.at.uHole, ho.x * f, ho.y * f, ho.w * f, ho.h * f)
+      gl.uniform1f(c.at.uHoleRad, Math.min(ho.r * f, (ho.w * f) / 2, (ho.h * f) / 2))
       gl.uniform1f(c.at.uAlpha, l.alpha ?? 1)
       gl.uniform1f(c.at.uH, h)
       gl.drawArrays(gl.TRIANGLES, 0, 3)
@@ -4205,10 +4218,12 @@ function createEngine(): GlassEngine | null {
         const placed = liveLayers.map((l) => {
           const x0 = sn(l.dst.x + q.l - slidX, kx)
           const y0 = sn(l.dst.y + q.t - slidY, ky)
-          return { ...l, dst: { x: x0, y: y0, w: sn(l.dst.x + q.l - slidX + l.dst.w, kx) - x0, h: sn(l.dst.y + q.t - slidY + l.dst.h, ky) - y0 } }
+          // (GP2 change 26: the hole moves with them)
+          const h = l.hole && { ...l.hole, x: l.hole.x + q.l - slidX, y: l.hole.y + q.t - slidY }
+          return { ...l, hole: h, dst: { x: x0, y: y0, w: sn(l.dst.x + q.l - slidX + l.dst.w, kx) - x0, h: sn(l.dst.y + q.t - slidY + l.dst.h, ky) - y0 } }
         })
         let sig = `${p.base.tex ? 1 : 0}:${q.tw}x${q.th}`
-        for (const l of placed) sig += `|${l.version}@${Math.round(l.dst.x * 2)},${Math.round(l.dst.y * 2)},${Math.round(l.dst.w * 2)},${Math.round(l.dst.h * 2)}`
+        for (const l of placed) sig += `|${l.version}@${Math.round(l.dst.x * 2)},${Math.round(l.dst.y * 2)},${Math.round(l.dst.w * 2)},${Math.round(l.dst.h * 2)}${l.hole ? `h${Math.round(l.hole.x * 2)},${Math.round(l.hole.y * 2)},${Math.round(l.hole.w * 2)},${Math.round(l.hole.h * 2)}` : ''}`
         if (layers || p.composed !== sig || !p.back.tex) {
           if (composeInto(p.back, gl.TEXTURE0, placed, p.base.w, p.base.h, q.tw, p.base.tex)) p.composed = sig
           else gl.bindTexture(gl.TEXTURE_2D, p.back.tex ?? blank.back)

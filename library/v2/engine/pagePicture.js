@@ -197,7 +197,12 @@ export function liveLayersFor(host, box) {
   if (liveMode !== 'gpu' || !walkerCapture) return null;
   const r = walkerRegions.get(host);
   if (!r || !r.gpuLive) return null;
-  return r.gpuLayers(box);
+  const layers = r.gpuLayers(box);
+  // A glass kept in the picture: its own box left out of every layer (engine GP2 change 26), as
+  // the self cut-out does on the CPU (selfClipOf)
+  const hole = layers && holeOf(host, box);
+  if (hole) for (const l of layers) l.hole = hole;
+  return layers;
 }
 
 // --- The capture engine (../capture/) ---------------------------------------------------------
@@ -271,15 +276,21 @@ let walkerWarned = false;
  * (itself or an ancestor), a clip that leaves out its own box; null for any other glass.
  */
 function selfClipOf(self, box) {
-  if (!self || !self.closest?.('[data-glass-in-picture]')) return null;
-  const r = self.getBoundingClientRect();
-  const rad = Math.min(r.height / 2, r.width / 2, parseFloat(getComputedStyle(self).borderTopLeftRadius) || 0);
+  const h = holeOf(self, box);
+  if (!h) return null;
   return (ctx) => {
     ctx.beginPath();
     ctx.rect(-1e5, -1e5, 2e5, 2e5);
-    ctx.roundRect(r.left - box.left, r.top - box.top, r.width, r.height, rad);
+    ctx.roundRect(h.x, h.y, h.w, h.h, h.r);
     ctx.clip('evenodd');
   };
+}
+/** That box (CSS px from box.left, box.top) and its corner radius; null for glass not in the picture. */
+function holeOf(self, box) {
+  if (!self || !self.closest?.('[data-glass-in-picture]')) return null;
+  const r = self.getBoundingClientRect();
+  const rad = Math.min(r.height / 2, r.width / 2, parseFloat(getComputedStyle(self).borderTopLeftRadius) || 0);
+  return { x: r.left - box.left, y: r.top - box.top, w: r.width, h: r.height, r: rad };
 }
 function drawBehindWalker(ctx, box, grade, opts, bk) {
   try {
@@ -314,8 +325,8 @@ function drawBehindWalkerNow(ctx, box, grade, opts, bk) {
   }
   // Live layers on the GPU: only the static layers under them are painted here.
   // (band regions too: each band is a layer the GPU places, uploaded once, so scrolling uploads nothing)
-  // (not with a self cut-out: GPU layers can't leave the glass's own box out)
-  r.gpuLive = liveMode === 'gpu' && !grade && !selfClip && (r.live || r.banded) && r.gpuLayers(box) !== null;
+  // (with a self cut-out too: the layers leave the glass's own box out on the GPU, liveLayersFor)
+  r.gpuLive = liveMode === 'gpu' && !grade && (r.live || r.banded) && r.gpuLayers(box) !== null;
   if (r.gpuLive) {
     r.drawBase(ctx, box);
     if (selfClip) ctx.restore();
